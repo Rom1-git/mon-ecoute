@@ -1,0 +1,25 @@
+# Mon historique d’écoute
+
+Tes années d’écoute Spotify en un coup d’œil : tops par année, habitudes, découvertes, jours marquants, résumé annuel façon « Wrapped », playlists, et comparaison entre amis.
+
+**Tout est calculé dans ton navigateur.** Ton historique n’est envoyé nulle part : il reste sur ton appareil.
+
+## L’utiliser
+
+1. Sur [la page Confidentialité de ton compte Spotify](https://www.spotify.com/account/privacy/), demande l’« Historique de streaming étendu ». Spotify l’envoie par mail sous forme de .zip (jusqu’à 30 jours d’attente).
+2. Ouvre la page, dépose le .zip tel quel.
+3. Sur téléphone, ajoute-la à ton écran d’accueil : elle s’ouvre alors comme une appli, même sans connexion.
+
+## Comparer entre amis
+
+Onglet « Groupe » : chacun exporte son profil (un petit fichier de totaux, sans le détail des écoutes) et l’envoie aux autres, qui l’ajoutent à leur groupe.
+
+## Connexion à Spotify (facultative)
+
+Dans les réglages, la page peut se connecter à ton compte Spotify pour créer tes playlists directement avec leur pochette, afficher pochettes et photos d’artistes, lancer la lecture et comparer tes titres likés à ton écoute.
+
+Spotify limite chaque « appli développeur » à 5 comptes, et son propriétaire doit avoir Premium. Pour être ajouté, envoie l’adresse mail de ton compte Spotify à la personne qui t’a partagé la page. Sans connexion, tout le reste fonctionne.
+
+## Fichiers
+
+Une seule page (`index.html`) sans serveur ni installation, plus de quoi l’installer comme une appli : `manifest.webmanifest`, `sw.js` (fonctionnement hors ligne) et les icônes.

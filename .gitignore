@@ -1,0 +1,7 @@
+# Données personnelles : ne jamais les publier
+*.zip
+Streaming_History*.json
+StreamingHistory*.json
+profil-*.json
+groupe-ecoute.json
+*.csv
