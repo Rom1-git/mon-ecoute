@@ -2360,7 +2360,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         ${mine ? `<p class="plsaved">${mine.at ? `Créée ou mise à jour le ${fmtTs(mine.at)}. ` : ''}<a href="${esc(mine.url)}" target="_blank" rel="noopener">L’ouvrir dans Spotify</a> · <button class="linkbtn" id="spCreateNew">En créer une nouvelle</button></p>` : ''}
         <div class="btnrow"><button class="btn ghost small" id="spPlay">Écouter maintenant</button><button class="btn ghost small" id="spLike">Liker ces ${NF.format(list.length)} titres</button><button class="btn ghost small" id="plCopy">Copier les liens</button><button class="btn ghost small" id="plCsv">Liste .csv</button></div></div>
         <textarea id="plText" class="pltext hidden" readonly rows="4" aria-label="Liens des titres"></textarea>
-        <p class="plhow">La playlist est créée en privé dans ton compte, avec sa pochette. La recréer plus tard la met à jour au lieu d’en faire une deuxième. Les liens et la liste .csv servent à la copier ailleurs (Apple Music, Deezer…) avec un service de transfert de playlists.</p>`;
+        <p class="plhow">La playlist est créée dans ton compte, avec sa pochette. Spotify la rend publique : pour la cacher, ouvre-la dans l’appli Spotify, menu « ⋯ » puis « Rendre privée ». La recréer plus tard la met à jour au lieu d’en faire une deuxième. Les liens et la liste .csv servent à la copier ailleurs (Apple Music, Deezer…) avec un service de transfert de playlists.</p>`;
       html += rankList(list.map(r => ({ tk: r.t, t: d.tName[r.t], sub: o.kind === 'artist' ? (d.tAlbum[r.t] >= 0 ? d.albums[d.tAlbum[r.t]] : '') : d.artists[d.tArtist[r.t]],
         v: r.pl, v2: v2(r) })), 'plays');
     }
@@ -2665,11 +2665,12 @@ if (typeof module !== 'undefined') module.exports = Core;
       try {
         await spApi('PUT', `/playlists/${p.id}/items`, { body: { uris } });
         updated = true;
-        // Si elle avait été supprimée dans Spotify, elle revient dans la bibliothèque
-        await spApi('PUT', '/me/library', { query: { uris: 'spotify:playlist:' + p.id } }).catch(() => {});
+        // (Remettre dans la bibliothèque une playlist supprimée n'est pas possible : PUT /me/library répond 500
+        // pour une playlist, constaté le 2026-12-01. Si elle a été supprimée, « En créer une nouvelle » la refait.)
       } catch (e) { if (e.status !== 403 && e.status !== 404) throw e; p = null; }
     }
     if (!p) {
+      // public: false est demandé, mais Spotify l'ignore et la crée publique (constaté le 2026-12-01)
       const j = await spApi('POST', '/me/playlists', { body: { name, public: false, description: plDesc() } });
       if (!j || !/^[A-Za-z0-9]+$/.test(j.id || '')) throw spUser('Spotify n’a pas renvoyé la playlist créée.');
       const url = j.external_urls && /^https:\/\/open\.spotify\.com\//.test(j.external_urls.spotify || '') ? j.external_urls.spotify : 'https://open.spotify.com/playlist/' + j.id;
