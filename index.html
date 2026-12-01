@@ -3179,7 +3179,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       bars(ys.map(o => P(o.fresh)), ys.map(o => String(o.y).slice(2)), ys.map(o => `${o.y} : ${P(o.fresh)} % de nouveautés`), { color: 'var(--accent2)', maxLabel: Math.max(...ys.map(o => P(o.fresh))) + ' %' }));
     const K = G.decades.reduce((s, e) => s + e[1], 0);
     if (G.decades.length > 1) html += chartBlock('Par décennie de sortie', '', bars(G.decades.map(e => P(e[1] / K)), G.decades.map(e => '’' + String(e[0]).slice(2)), G.decades.map(e => `Années ${e[0]} : ${P(e[1] / K)} % de ton écoute`), { h: 140, maxLabel: Math.max(...G.decades.map(e => P(e[1] / K))) + ' %' }));
-    if (G.oldest.length) html += block('Tes plus vieux titres', 'Les plus anciens que tu as écoutés au moins 5 fois.',
+    if (G.oldest.length) html += block('Tes plus vieux titres', 'Les plus anciens que tu as écoutés au moins 5 fois. Spotify donne la date de l’album : un vieux titre écouté sur une compilation ou une réédition paraît plus jeune.',
       rankList(G.oldest.map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: 'sorti en ' + new Date(o.rel).getUTCFullYear() })), 'plays'));
     html += `<p class="hint" style="color:var(--muted);font-size:14px">Calculé sur ${P(G.cover)} % de ton temps d’écoute : les albums dont la date est connue.${todo && !AGE.busy ? ` <button class="linkbtn" id="ageRun">Compléter (${pl(todo, 'demande', 'demandes')})</button>` : ''}</p>`;
     el.innerHTML = html;
@@ -3194,7 +3194,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (needAuth(data, 'recent')) html += reauthBox('Pour lire tes écoutes récentes');
     html += kpiGrid([[NF.format(N.newArtists.length), 'nouveaux artistes'], [NF.format(N.back.length), 'retours'], [NF.format(N.topT.filter(o => !o.pl).length), 'titres du moment absents de ton historique'],
       [data.recent ? NF.format(N.after.length) : '–', 'de tes 50 dernières écoutes après l’export']], 'k4');
-    if (N.newArtists.length) html += `<p class="sub">Nouvelles têtes : ${N.newArtists.slice(0, 8).map(esc).join(', ')}${N.newArtists.length > 8 ? '…' : ''}.</p>`;
+    if (N.newArtists.length) html += `<p class="sub">Nouvelles têtes, absentes de ton historique ou écoutées moins d’une heure en tout : ${N.newArtists.slice(0, 8).map(esc).join(', ')}${N.newArtists.length > 8 ? '…' : ''}.</p>`;
     if (N.topT.length) html += block('Ton top du moment', 'Les titres que Spotify place en tête de tes 4 dernières semaines, et leur rang dans ton historique.',
       rankList(N.topT.slice(0, 30).map(o => o.t >= 0 && o.pl ? { tk: o.t, t: o.name, sub: o.artist, img: o.img, v: 0, vt: o.rank ? `n° ${NF.format(o.rank)} de ton historique` : 'déjà écouté' } : { t: o.name, sub: o.artist, img: o.img, v: 0, vt: 'nouveau' }), 'plays', 'plain'));
     if (N.topA.length) html += block('Tes artistes du moment', 'Sur les 4 dernières semaines.',
