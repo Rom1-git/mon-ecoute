@@ -2427,7 +2427,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   const SP_LAUNCH = 'http://127.0.0.1:8901/';
   // Client ID de l'appli développeur partagée avec tes amis (à coller ici une fois l'appli créée).
   // Ce n'est pas un secret : la connexion PKCE n'en a pas. Vide : chacun colle celui de sa propre appli dans les réglages.
-  const SP_APP_CID = '';
+  const SP_APP_CID = 'fcc1495260dc4d1a8e768d44b2715149';
   const SAFE_IMG = /^https:\/\/[^\s"'()\\<>]+$/;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const spUsable = () => /^https?:$/.test(location.protocol) && !!window.isSecureContext && !!(window.crypto && crypto.subtle);
