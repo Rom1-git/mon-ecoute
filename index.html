@@ -312,7 +312,13 @@ a.btn{text-decoration:none}
 .fact p{margin:0;color:var(--muted);font-size:15px;line-height:1.4}
 ol.rank .mbars{grid-column:2/4;display:grid;gap:3px;padding-top:2px}
 ol.rank .mbars i{display:block;height:4px;border-radius:4px;min-width:3px}
-ol.rank li[data-gpair],ol.rank li[data-gartist],ol.rank li[data-gperson]{cursor:pointer}
+ol.rank li[data-gpair],ol.rank li[data-gartist],ol.rank li[data-gperson],ol.rank li[data-plst]{cursor:pointer}
+ol.rank li[data-plst]:active{background:var(--accent-soft)}
+.callout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--accent-soft);color:var(--ink);border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:15px}
+.callout span{flex:1 1 220px}
+.kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:600px){.kpis.k4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.sub a{color:var(--accent);font-weight:600}
 ol.rank li[data-gpair]:active,ol.rank li[data-gartist]:active,ol.rank li[data-gperson]:active{background:var(--accent-soft)}
 .matrix-wrap{overflow-x:auto;background:var(--surface);border-radius:18px;padding:10px;margin-bottom:10px}
 table.matrix{border-collapse:separate;border-spacing:4px;font-size:14px;font-variant-numeric:tabular-nums;margin:0 auto}
@@ -1212,10 +1218,11 @@ const Core = (() => {
   // (titres likés du plus récent au plus ancien, artistes suivis, top artistes « long terme » calculé par Spotify).
   // Un like est relié à l'historique par l'identifiant du titre, sinon par titre + artiste.
   const LITTLE = 3.6e6; // moins d'une heure d'écoute au total : artiste « presque jamais écouté »
-  function library(d, x, ay, lib, thr) {
+  // Index commun aux stats du compte : écoutes valides par titre, et correspondance d'un titre Spotify vers l'historique.
+  // Un même titre Spotify peut figurer sous plusieurs noms dans l'historique (« Titre » puis « Titre (feat. X) ») :
+  // resolve() renvoie toutes ses variantes, agg() les réunit (écoutes additionnées, la plus écoutée sert de fiche).
+  function acctIndex(d, ay, thr) {
     const nT = d.tName.length, nA = d.artists.length;
-    // Un même titre Spotify peut figurer sous plusieurs noms dans l'historique (« Titre » puis « Titre (feat. X) ») :
-    // un like couvre toutes ses variantes.
     const idOf = t => { const u = d.tUri && d.tUri[t]; return u && u.startsWith('spotify:track:') ? u.slice(14) : ''; };
     const byId = new Map(), byName = new Map(), aByName = new Map();
     for (let t = 0; t < nT; t++) {
@@ -1226,28 +1233,42 @@ const Core = (() => {
       if (!byName.has(k)) byName.set(k, t);
     }
     for (let a = 0; a < nA; a++) { const k = keyOf(d.artists[a]); if (!aByName.has(k) || ay.total[a] > ay.total[aByName.get(k)]) aByName.set(k, a); }
-    const pl = new Uint32Array(nT), ms = new Float64Array(nT), last = new Float64Array(nT), aYear = new Float64Array(nA);
-    const end = d.n ? d.ts[d.n - 1] : 0;
+    const pl = new Uint32Array(nT), ms = new Float64Array(nT), msY = new Float64Array(nT), last = new Float64Array(nT), first = new Float64Array(nT).fill(Infinity), aYear = new Float64Array(nA);
+    const end = d.n ? d.ts[d.n - 1] : 0, start = d.n ? d.ts[0] : 0;
     let total = 0;
     for (let i = 0; i < d.n; i++) {
       const t = d.tr[i]; if (d.tKind[t] !== 0) continue;
       const m = d.ms[i]; total += m; ms[t] += m;
-      if (end - d.ts[i] < YEAR_GAP) aYear[d.tArtist[t]] += m;
-      if (m > 0 && m >= thr) { pl[t]++; last[t] = d.ts[i]; }
+      if (end - d.ts[i] < YEAR_GAP) { aYear[d.tArtist[t]] += m; msY[t] += m; }
+      if (m > 0 && m >= thr) { pl[t]++; last[t] = d.ts[i]; if (d.ts[i] < first[t]) first[t] = d.ts[i]; }
     }
+    const resolve = (id, name, artist) => {
+      const l = id && byId.get(id); if (l) return l;
+      const t = byName.get(keyOf(name || '') + '|' + keyOf(artist || ''));
+      return t === undefined ? [] : idOf(t) ? byId.get(idOf(t)) : [t];
+    };
+    const agg = ts => {
+      let t = -1, p = 0, m = 0, my = 0, l = 0, f = Infinity;
+      for (const v of ts) { if (t < 0 || pl[v] > pl[t]) t = v; p += pl[v]; m += ms[v]; my += msY[v]; if (last[v] > l) l = last[v]; if (first[v] < f) f = first[v]; }
+      return { t, pl: p, ms: m, msY: my, last: l, first: f };
+    };
+    const artistOf = name => { const a = aByName.get(keyOf(name || '')); return a === undefined ? -1 : a; };
+    return { nT, nA, idOf, byId, pl, ms, msY, last, first, aYear, end, start, total, resolve, agg, artistOf };
+  }
+  // Date de sortie Spotify (« 2019 », « 2019-05 » ou « 2019-05-17 ») en millisecondes ; NaN si inconnue
+  function relTs(s) {
+    const m = /^(\d{4})(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(s || '');
+    return m && +m[1] >= 1900 ? Date.UTC(+m[1], (+m[2] || 1) - 1, +m[3] || 1) : NaN;
+  }
+
+  function library(d, x, ay, lib, thr) {
+    const ix = acctIndex(d, ay, thr), { nT, nA, idOf, pl, ms, aYear, end, total } = ix;
     const isLiked = new Uint8Array(nT);
     let likedMs = 0;
     const liked = lib.liked.map(o => {
-      let ts = byId.get(o.id);
-      if (!ts) { const t = byName.get(keyOf(o.name) + '|' + keyOf(o.artist)); ts = t === undefined ? [] : idOf(t) ? byId.get(idOf(t)) : [t]; }
-      // Variantes réunies : écoutes additionnées, la plus écoutée sert de fiche
-      let t = -1, p = 0, m = 0, l = 0;
-      for (const v of ts) {
-        if (t < 0 || pl[v] > pl[t]) t = v;
-        p += pl[v]; m += ms[v]; if (last[v] > l) l = last[v];
-        if (!isLiked[v]) { isLiked[v] = 1; likedMs += ms[v]; }
-      }
-      return { ...o, t, pl: p, ms: m, last: l };
+      const ts = ix.resolve(o.id, o.name, o.artist);
+      for (const v of ts) if (!isLiked[v]) { isLiked[v] = 1; likedMs += ms[v]; }
+      return { ...o, ...ix.agg(ts) };
     });
     // Un like posé après la fin de l'historique ne peut pas encore y figurer : il est mis à part
     const before = liked.filter(o => !o.at || o.at <= end);
@@ -1262,7 +1283,17 @@ const Core = (() => {
       else { if (pl[t] > pl[g.t]) g.t = t; g.pl += pl[t]; g.ms += ms[t]; }
     }
     const notLiked = [...groups.values()].sort((p, q) => q.pl - p.pl || q.ms - p.ms).slice(0, 30);
-    const follows = lib.follows.map(o => { const a = aByName.get(keyOf(o.name)); return { ...o, a: a === undefined ? -1 : a }; });
+    // Likes dans le temps : délai entre la première écoute (au moins le seuil) et le like. Les likes antérieurs au début
+    // de l'historique sont mis à part : leur vraie première écoute est inconnue.
+    const perYear = new Map();
+    for (const o of liked) if (o.at) { const y = new Date(o.at).getFullYear(); perYear.set(y, (perYear.get(y) || 0) + 1); }
+    const timed = liked.filter(o => o.at && o.at >= ix.start && o.at <= end && o.first < Infinity).map(o => ({ ...o, delay: o.at - o.first }));
+    const foudre = timed.filter(o => o.delay >= 0 && o.delay <= DAY).sort((p, q) => q.pl - p.pl);
+    const tardif = timed.filter(o => o.delay >= YEAR_GAP).sort((p, q) => q.delay - p.delay);
+    const blind = timed.filter(o => o.delay < -DAY).length; // likés avant la première écoute (depuis une recherche, une recommandation…)
+    const pos = timed.filter(o => o.delay >= 0).map(o => o.delay).sort((p, q) => p - q);
+    const timeline = { perYear: [...perYear].sort((p, q) => p[0] - q[0]), foudre, tardif, blind, n: timed.length, median: pos.length ? pos[pos.length >> 1] : 0 };
+    const follows = lib.follows.map(o => ({ ...o, a: ix.artistOf(o.name) }));
     const followed = new Uint8Array(nA);
     follows.forEach(o => { if (o.a >= 0) followed[o.a] = 1; });
     const followNever = follows.filter(o => o.a < 0 || ay.total[o.a] < LITTLE);
@@ -1270,17 +1301,113 @@ const Core = (() => {
     const notFollowed = top(ay.total, 10, a => !followed[a]);
     // Rang de chaque artiste du top Spotify dans les 12 derniers mois de l'historique (0 : pas écouté)
     const spTop = lib.top.map(o => {
-      const a = aByName.has(keyOf(o.name)) ? aByName.get(keyOf(o.name)) : -1;
+      const a = ix.artistOf(o.name);
       let rank = 0;
       if (a >= 0 && aYear[a] > 0) { rank = 1; for (let b = 0; b < nA; b++) if (aYear[b] > aYear[a]) rank++; }
       return { ...o, a, rank };
     });
     return { end, liked: liked.length, likedBefore: before.length, likedShare: total ? likedMs / total : 0, never, forgotten,
-      notLiked, follows: follows.length, followNever, followGone, notFollowed, spTop };
+      notLiked, follows: follows.length, followNever, followGone, notFollowed, spTop, timeline };
+  }
+
+  // Albums sauvegardés : albums = [{ id, name, artist, total, at, tracks: [{ id, name, artist }] }]
+  // heard = titres de l'album écoutés au moins une fois (variantes réunies), sur total.
+  function savedAlbums(d, ay, albums, thr) {
+    const ix = acctIndex(d, ay, thr);
+    const all = albums.map(al => {
+      let heard = 0, pl = 0, ms = 0, last = 0;
+      for (const tr of al.tracks || []) {
+        const g = ix.agg(ix.resolve(tr.id, tr.name, tr.artist || al.artist));
+        if (g.pl) heard++; pl += g.pl; ms += g.ms; if (g.last > last) last = g.last;
+      }
+      const n = Math.max(al.total || 0, (al.tracks || []).length);
+      return { ...al, n, heard: Math.min(heard, n), pl, ms, last };
+    }).sort((p, q) => q.ms - p.ms);
+    const before = all.filter(o => !o.at || o.at <= ix.end); // sauvegardés après l'export : pas encore dans l'historique
+    return { n: all.length, all, end: ix.end,
+      full: all.filter(o => o.n > 1 && o.heard >= o.n),
+      never: before.filter(o => !o.heard).sort((p, q) => q.at - p.at),
+      partial: before.filter(o => o.heard && o.n >= 4 && o.heard / o.n <= 1 / 3) };
+  }
+
+  // Playlists créées par l'utilisateur : pls = [{ id, name, tracks: [{ id, name, artist, at, rel, exp, dur }] }]
+  // Les écoutes comptées sont celles des titres de la playlist, d'où qu'elles viennent : l'historique ne dit pas
+  // depuis quelle playlist un titre a été lancé.
+  function playlistStats(d, ay, pls, thr) {
+    const ix = acctIndex(d, ay, thr), end = ix.end;
+    return pls.map(p => {
+      let heard = 0, ms = 0, msY = 0, last = 0, dur = 0, exp = 0, relSum = 0, relN = 0;
+      const artists = new Map(), sleeping = [], tops = new Map();
+      for (const tr of p.tracks || []) {
+        const g = ix.agg(ix.resolve(tr.id, tr.name, tr.artist));
+        if (g.pl) heard++;
+        ms += g.ms; msY += g.msY; if (g.last > last) last = g.last;
+        dur += tr.dur || 0; if (tr.exp) exp++;
+        const r = relTs(tr.rel); if (r === r) { relSum += new Date(r).getUTCFullYear(); relN++; }
+        if (tr.artist) artists.set(tr.artist, (artists.get(tr.artist) || 0) + 1);
+        // Ajouté (avant la fin de l'historique) puis plus jamais écouté depuis
+        if (tr.at && tr.at <= end && g.last < tr.at) sleeping.push({ ...tr, t: g.t });
+        if (g.t >= 0 && g.pl && !tops.has(g.t)) tops.set(g.t, { t: g.t, pl: g.pl, ms: g.ms });
+      }
+      const n = (p.tracks || []).length;
+      return { id: p.id, name: p.name, img: p.img, n, heard, ms, msY, last, dur, exp, avgYear: relN ? Math.round(relSum / relN) : 0,
+        artists: [...artists].sort((a, b) => b[1] - a[1]).slice(0, 8), sleeping: sleeping.sort((a, b) => b.at - a.at),
+        tops: [...tops.values()].sort((a, b) => b.pl - a.pl || b.ms - a.ms).slice(0, 15) };
+    });
+  }
+
+  // L'âge de la musique écoutée. rel[al] = date de sortie de chaque album de l'historique (NaN si inconnue).
+  // Pondéré par le temps d'écoute ; « nouveauté » = titre sorti moins d'un an avant d'être écouté.
+  function musicAge(d, x, rel, thr) {
+    const y0 = x.years[0], nY = x.years[x.years.length - 1] - y0 + 1;
+    const ms = new Float64Array(nY), known = new Float64Array(nY), ageSum = new Float64Array(nY), relSum = new Float64Array(nY), fresh = new Float64Array(nY);
+    const dec = new Map(), pl = new Uint32Array(d.tName.length);
+    for (let i = 0; i < d.n; i++) {
+      const t = d.tr[i]; if (d.tKind[t] !== 0) continue;
+      const m = d.ms[i], k = x.yr[i] - y0; ms[k] += m;
+      const al = d.tAlbum[t], r = al >= 0 ? rel[al] : NaN;
+      if (r !== r || m <= 0) continue;
+      const age = Math.max(0, d.ts[i] - r) / (365.25 * DAY), ry = new Date(r).getUTCFullYear();
+      known[k] += m; ageSum[k] += age * m; relSum[k] += ry * m;
+      if (age < 1) fresh[k] += m;
+      dec.set(ry - ry % 10, (dec.get(ry - ry % 10) || 0) + m);
+      if (m >= thr) pl[t]++;
+    }
+    const sum = a => a.reduce((p, v) => p + v, 0), K = sum(known), M = sum(ms);
+    const years = x.years.map(y => { const k = y - y0; return { y, ms: ms[k], known: known[k], cover: ms[k] ? known[k] / ms[k] : 0,
+      age: known[k] ? ageSum[k] / known[k] : 0, relYear: known[k] ? relSum[k] / known[k] : 0, fresh: known[k] ? fresh[k] / known[k] : 0 }; });
+    // Les plus anciens titres encore bien écoutés (au moins 5 écoutes)
+    const old = [];
+    for (let t = 0; t < d.tName.length; t++) { const al = d.tAlbum[t]; if (pl[t] >= 5 && al >= 0 && rel[al] === rel[al]) old.push(t); }
+    old.sort((p, q) => rel[d.tAlbum[p]] - rel[d.tAlbum[q]] || pl[q] - pl[p]);
+    const decades = [...dec].sort((p, q) => p[0] - q[0]);
+    const fav = decades.reduce((b, e) => e[1] > (b ? b[1] : 0) ? e : b, null);
+    return { years, decades, fav: fav ? fav[0] : 0, cover: M ? K / M : 0, age: K ? sum(ageSum) / K : 0, fresh: K ? sum(fresh) / K : 0,
+      oldest: old.slice(0, 15).map(t => ({ t, rel: rel[d.tAlbum[t]], pl: pl[t] })) };
+  }
+
+  // Ce qui se passe depuis la fin de l'historique : top 4 semaines de Spotify, écoutes récentes.
+  // cur = { topT: [{ id, name, artist }], topA: [{ id, name }], recent: [{ at, id, name, artist }] }
+  function nowStats(d, ay, cur, thr) {
+    const ix = acctIndex(d, ay, thr), end = ix.end;
+    const aRank = a => { let r = 1; for (let b = 0; b < ix.nA; b++) if (ay.total[b] > ay.total[a]) r++; return r; };
+    const tRank = new Map(); [...Array(ix.nT).keys()].filter(t => ix.pl[t] && d.tKind[t] === 0).sort((p, q) => ix.pl[q] - ix.pl[p]).forEach((t, i) => tRank.set(t, i + 1));
+    const artistStatus = name => {
+      const a = ix.artistOf(name);
+      if (a < 0 || ay.total[a] < LITTLE) return { a, kind: 'new' };
+      if (end - ay.last[a] >= YEAR_GAP) return { a, kind: 'back', last: ay.last[a] };
+      return { a, kind: 'known', rank: aRank(a) };
+    };
+    const topA = (cur.topA || []).map(o => ({ ...o, ...artistStatus(o.name) }));
+    const topT = (cur.topT || []).map(o => { const g = ix.agg(ix.resolve(o.id, o.name, o.artist)); return { ...o, t: g.t, pl: g.pl, rank: g.t >= 0 ? tRank.get(g.t) || 0 : 0 }; });
+    const after = (cur.recent || []).filter(o => o.at > end);
+    const fresh = new Map();
+    for (const o of [...topA.filter(o => o.kind === 'new').map(o => o.name), ...after.map(o => o.artist)]) if (o && artistStatus(o).kind === 'new') fresh.set(keyOf(o), o);
+    return { end, topA, topT, recent: cur.recent || [], after, newArtists: [...fresh.values()], back: topA.filter(o => o.kind === 'back') };
   }
 
   return { PLAT, platCat, createBuilder, addFile, finalize, derive, stats, top, isHistoryArray, artistYears, discovery, artistProfile, wrapped, itemProfile, maskOf,
-    filterData, periodTops, keyDays, milestones, dayOf, playlist, library,
+    filterData, periodTops, keyDays, milestones, dayOf, playlist, library, savedAlbums, playlistStats, musicAge, nowStats, relTs,
     buildProfile, isProfile, profilesIn, group, firstBetween, keyOf, ACTIVE_S };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
@@ -1706,7 +1833,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   function renderDecouverte() {
     const D = state.disc, d = state.d, m = state.ay.m, nY = state.ay.nY, y0 = D.years[0];
     let html = filterNote();
-    if (spOn()) html += `<button class="wrapped-cta soft" data-libopen="1"><span>Tes likes face à ton écoute<small>Likés jamais écoutés, favoris pas encore likés, artistes suivis oubliés.</small></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`;
+    if (spOn()) html += `<button class="wrapped-cta soft" data-libopen="1"><span>Ton compte Spotify<small>Tes likes, tes playlists, tes albums, l’âge de ta musique et ce que tu écoutes en ce moment.</small></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`;
     if (!state.year) {
       const total = D.newCount.reduce((a, b, k) => k ? a + b : a, 0);
       html += D.years.length > 1 ? `<p class="lead2">Depuis ${y0 + 1}, tu as adopté ${NF.format(total)} nouveaux artistes.</p>` : '';
@@ -1762,7 +1889,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
       </div></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.9.</p>`;
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.10.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -2423,7 +2550,9 @@ if (typeof module !== 'undefined') module.exports = Core;
   // http://127.0.0.1:PORT (jamais file:// ni « localhost ») : « Lancer la page.cmd » sert la page à cette adresse.
   // Seul le compte Spotify est lu ou modifié ; l'historique ne quitte pas l'appareil.
   const SP_API = 'https://api.spotify.com/v1', SP_ACC = 'https://accounts.spotify.com';
-  const SP_SCOPES = 'playlist-modify-private playlist-modify-public ugc-image-upload user-library-read user-library-modify user-follow-read user-top-read user-read-playback-state user-modify-playback-state';
+  const SP_SCOPES = 'playlist-modify-private playlist-modify-public ugc-image-upload user-library-read user-library-modify user-follow-read user-top-read user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative user-read-recently-played';
+  // Autorisations ajoutées après coup : une connexion plus ancienne doit être refaite une fois pour les obtenir
+  const SP_NEED = { playlists: 'playlist-read-private', recent: 'user-read-recently-played' };
   const SP_LAUNCH = 'http://127.0.0.1:8901/';
   // Client ID de l'appli développeur partagée avec tes amis (à coller ici une fois l'appli créée).
   // Ce n'est pas un secret : la connexion PKCE n'en a pas. Vide : chacun colle celui de sa propre appli dans les réglages.
@@ -2477,8 +2606,10 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   function spSaveTok(j, extra = {}) {
     const old = spTok() || {};
-    store.set('spTok', { ...old, ...extra, a: j.access_token, r: j.refresh_token || old.r, exp: Date.now() + (+j.expires_in || 3600) * 1000 });
+    store.set('spTok', { ...old, ...extra, a: j.access_token, r: j.refresh_token || old.r, scope: j.scope || old.scope || '', exp: Date.now() + (+j.expires_in || 3600) * 1000 });
   }
+  // L'autorisation manque-t-elle ? (une connexion d'avant la v0.10 n'a pas noté ses autorisations : on la considère incomplète)
+  const spLacks = kind => { const t = spTok(); return !!t && !` ${t.scope || ''} `.includes(` ${SP_NEED[kind]} `); };
   function spLogout() {
     store.del('spTok'); state.lib = null; ART.queue.length = 0; ART.queued.clear();
     DB.del('lib').catch(() => {});
@@ -2498,6 +2629,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       spSaveTok(j, { cid: pk.cid });
       const me = await spApi('GET', '/me');
       store.set('spTok', { ...spTok(), id: (me && me.id) || '', name: (me && (me.display_name || me.id)) || '' });
+      DB.del('lib').catch(() => {}); // relu avec les nouvelles autorisations
       return { ok: true, ret };
     } catch (e) { store.del('spTok'); return { err: spMsg(e), ret }; }
   }
@@ -2584,6 +2716,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (!m.tr[id]) {
       const j = await spGet('/tracks/' + id);
       m.tr[id] = { al: pickImg(j && j.album && j.album.images), ar: ((j && j.artists) || []).filter(x => x && /^[A-Za-z0-9]{22}$/.test(x.id || '')).map(x => [x.id, x.name || '']) };
+      if (j && AGE.mem) { ageFeedTrack(j); ageSaveSoon(); } // la date de sortie vient avec, gratuitement
     }
     if (key[0] !== 'a') return;
     const nk = Core.keyOf(state.d.artists[+key.slice(1)] || '');
@@ -2746,19 +2879,83 @@ if (typeof module !== 'undefined') module.exports = Core;
     finally { state.spBusy = false; t.disabled = false; t.textContent = orig; delete t.dataset.armed; t.classList.remove('armed'); }
   }
 
-  /* Bibliothèque : titres likés, artistes suivis et top Spotify, comparés à l'historique */
-  async function libFetch(step) {
-    const liked = [], follows = [];
-    for (let off = 0, total = 1; off < total && off < 20000; off += 50) {
-      const r = await spApi('GET', '/me/tracks', { query: { limit: 50, offset: off } });
-      total = (r && r.total) || 0;
-      for (const it of (r && r.items) || []) {
-        const tr = it && it.track;
-        if (tr && tr.id && tr.type !== 'episode') liked.push({ id: tr.id, name: tr.name || '', artist: (tr.artists && tr.artists[0] && tr.artists[0].name) || '', img: pickImg(tr.album && tr.album.images), at: Date.parse(it.added_at) || 0 });
+  /* Dates de sortie des albums (pour « L'âge de ta musique ») : récoltées au passage dans les réponses de Spotify
+     (likes, playlists, albums, vignettes), puis demandées pour les albums les plus écoutés qui manquent encore. */
+  const AGE = { mem: null, loading: null, busy: false, step: '', err: '', dirty: false, tm: 0 };
+  const AGE_TOP = 500;
+  function ageMem() {
+    if (AGE.mem) return Promise.resolve(AGE.mem);
+    if (!AGE.loading) AGE.loading = DB.get('age').catch(() => null).then(m => (AGE.mem = m && m.v === 1 ? m : { v: 1, al: {} }));
+    return AGE.loading;
+  }
+  const albKey = (artist, album) => Core.keyOf(artist || '') + '|' + Core.keyOf(album || '');
+  function ageFeed(artist, album, rel, total) { if (AGE.mem && album && rel) { AGE.mem.al[albKey(artist, album)] = [rel, total || 0]; AGE.dirty = true; } }
+  const ageFeedTrack = tr => { if (tr && tr.album) ageFeed(tr.artists && tr.artists[0] && tr.artists[0].name, tr.album.name, tr.album.release_date, tr.album.total_tracks); };
+  function ageSave() { if (AGE.mem && AGE.dirty) { AGE.dirty = false; DB.set('age', AGE.mem).catch(() => {}); } }
+  function ageSaveSoon() { clearTimeout(AGE.tm); AGE.tm = setTimeout(ageSave, 1500); }
+  // Date de sortie de chaque album de l'historique (NaN si inconnue)
+  function ageRel() {
+    const d = state.d, r = new Float64Array(d.albums.length).fill(NaN);
+    if (AGE.mem) for (let al = 0; al < d.albums.length; al++) { const e = AGE.mem.al[albKey(d.artists[d.alArtist[al]], d.albums[al])]; if (e) r[al] = Core.relTs(e[0]); }
+    return r;
+  }
+  // Albums les plus écoutés dont la date manque encore, avec leur titre le plus écouté (un appel par album)
+  function ageTodo() {
+    const d = state.d, ix = artIdx(), out = [];
+    if (!AGE.mem) return out;
+    for (const al of Core.top(S(0).alMs, AGE_TOP)) {
+      if (AGE.mem.al[albKey(d.artists[d.alArtist[al]], d.albums[al])]) continue;
+      const t = ix.bestL[al]; if (t >= 0 && trackId(t)) out.push({ al, t });
+    }
+    return out;
+  }
+  async function ageFill() {
+    if (AGE.busy) return;
+    AGE.busy = true; AGE.err = '';
+    if (sheetIs(renderAge)) renderAge();
+    try {
+      await ageMem(); await artMem();
+      const d = state.d, todo = ageTodo();
+      for (let i = 0; i < todo.length; i++) {
+        const { al, t } = todo[i], id = trackId(t);
+        AGE.step = `Dates de sortie : ${NF.format(i + 1)} sur ${NF.format(todo.length)}…`;
+        const el = $('#ageStep'); if (el) el.textContent = AGE.step;
+        const j = await spGet('/tracks/' + id);
+        // Rangée sous le nom de l'album de l'historique ; vide si Spotify ne le connaît plus (pour ne pas redemander)
+        AGE.mem.al[albKey(d.artists[d.alArtist[al]], d.albums[al])] = j && j.album ? [j.album.release_date || '', j.album.total_tracks || 0] : ['', 0];
+        AGE.dirty = true;
+        if (j && !ART.mem.tr[id]) ART.mem.tr[id] = { al: pickImg(j.album && j.album.images), ar: (j.artists || []).filter(x => x && /^[A-Za-z0-9]{22}$/.test(x.id || '')).map(x => [x.id, x.name || '']) };
+        if ((i + 1) % 20 === 0) { ageSave(); artSaveSoon(); }
+        await sleep(150);
       }
-      step(`Lecture de tes titres likés : ${NF.format(Math.min(total, off + 50))} sur ${NF.format(total)}…`);
+    } catch (e) { AGE.err = spMsg(e); }
+    finally { AGE.busy = false; ageSave(); artSaveSoon(); if (sheetIs(renderAge)) renderAge(); }
+  }
+
+  /* Compte Spotify : tout ce que la page lit (titres likés, artistes suivis, tops, écoutes récentes, albums, playlists),
+     une fois, puis gardé sur l'appareil ; « Actualiser » relit tout. */
+  const trOf = it => it && (it.item || it.track); // dans une playlist, « track » est devenu « item » en 2026
+  const firstArtist = o => (o && o.artists && o.artists[0] && o.artists[0].name) || '';
+  const slimTr = (tr, at) => ({ id: tr.id, name: tr.name || '', artist: firstArtist(tr), img: pickImg(tr.album && tr.album.images), at: at || 0,
+    rel: (tr.album && tr.album.release_date) || '', exp: tr.explicit ? 1 : 0, dur: tr.duration_ms || 0 });
+  // Pagination par « offset » : onPage(items, lus, total)
+  async function spPages(path, limit, onPage, max = 20000, query = {}) {
+    for (let off = 0, total = 1; off < total && off < max; off += limit) {
+      const r = await spApi('GET', path, { query: { ...query, limit, offset: off } });
+      total = (r && r.total) || 0;
+      onPage((r && r.items) || [], Math.min(total, off + limit), total);
       if (!r || !r.next) break;
     }
+  }
+  const scopeErr = e => e && e.status === 403;
+  async function libFetch(step) {
+    await ageMem();
+    const me = (spTok() || {}).id || '', missing = [];
+    const liked = [], follows = [], albums = [], playlists = [];
+    await spPages('/me/tracks', 50, (items, n, total) => {
+      for (const it of items) { const tr = it && it.track; if (tr && tr.id && tr.type !== 'episode') { liked.push({ id: tr.id, name: tr.name || '', artist: firstArtist(tr), img: pickImg(tr.album && tr.album.images), at: Date.parse(it.added_at) || 0 }); ageFeedTrack(tr); } }
+      step(`Lecture de tes titres likés : ${NF.format(n)} sur ${NF.format(total)}…`);
+    });
     let after = '';
     for (let k = 0; k < 200; k++) {
       const r = await spApi('GET', '/me/following', { query: after ? { type: 'artist', limit: 50, after } : { type: 'artist', limit: 50 } });
@@ -2768,57 +2965,243 @@ if (typeof module !== 'undefined') module.exports = Core;
       after = a.cursors && a.cursors.after;
       if (!after || !a.next) break;
     }
-    const tp = await spApi('GET', '/me/top/artists', { query: { time_range: 'long_term', limit: 20 } });
-    const top = ((tp && tp.items) || []).filter(x => x && x.id).map(x => ({ id: x.id, name: x.name || '', img: pickImg(x.images) }));
-    return { v: 1, at: Date.now(), owner: (spTok() || {}).id || '', liked, follows, top };
+    step('Lecture de tes tops Spotify…');
+    const art = r => ((r && r.items) || []).filter(x => x && x.id).map(x => ({ id: x.id, name: x.name || '', img: pickImg(x.images) }));
+    const top = art(await spApi('GET', '/me/top/artists', { query: { time_range: 'long_term', limit: 20 } }));
+    const topSA = art(await spApi('GET', '/me/top/artists', { query: { time_range: 'short_term', limit: 50 } }));
+    const st = await spApi('GET', '/me/top/tracks', { query: { time_range: 'short_term', limit: 50 } });
+    const topST = ((st && st.items) || []).filter(x => x && x.id).map(x => { ageFeedTrack(x); return slimTr(x); });
+    let recent = null;
+    try {
+      const rp = await spApi('GET', '/me/player/recently-played', { query: { limit: 50 } });
+      recent = ((rp && rp.items) || []).filter(it => it && it.track && it.track.id).map(it => { ageFeedTrack(it.track); return slimTr(it.track, Date.parse(it.played_at) || 0); });
+    } catch (e) { if (!scopeErr(e)) throw e; missing.push('recent'); }
+    await spPages('/me/albums', 50, (items, n, total) => {
+      for (const it of items) {
+        const al = it && it.album; if (!al || !al.id) continue;
+        ageFeed(firstArtist(al), al.name, al.release_date, al.total_tracks);
+        albums.push({ id: al.id, name: al.name || '', artist: firstArtist(al), total: al.total_tracks || 0, img: pickImg(al.images), at: Date.parse(it.added_at) || 0, rel: al.release_date || '',
+          tracks: ((al.tracks && al.tracks.items) || []).filter(x => x && x.id).map(x => ({ id: x.id, name: x.name || '', artist: firstArtist(x) || firstArtist(al) })) });
+      }
+      step(`Lecture de tes albums sauvegardés : ${NF.format(n)} sur ${NF.format(total)}…`);
+    }, 5000);
+    let followedPl = 0;
+    try {
+      const list = [];
+      await spPages('/me/playlists', 50, items => { for (const p of items) if (p && p.id) list.push(p); }, 1000);
+      const mine = list.filter(p => (p.owner && p.owner.id === me) || p.collaborative);
+      followedPl = list.length - mine.length;
+      for (let i = 0; i < mine.length; i++) {
+        const p = mine[i], tracks = [];
+        step(`Lecture de tes playlists : ${NF.format(i + 1)} sur ${NF.format(mine.length)}…`);
+        await spPages(`/playlists/${p.id}/items`, 100, items => {
+          for (const it of items) { const tr = trOf(it); if (tr && tr.id && tr.type !== 'episode') { ageFeedTrack(tr); tracks.push(slimTr(tr, Date.parse(it.added_at) || 0)); } }
+        }, 3000);
+        playlists.push({ id: p.id, name: p.name || '', img: pickImg(p.images), tracks });
+      }
+    } catch (e) { if (!scopeErr(e)) throw e; missing.push('playlists'); }
+    ageSave();
+    return { v: 2, at: Date.now(), owner: me, liked, follows, top, topSA, topST, recent, albums, playlists: missing.includes('playlists') ? null : playlists, followedPl, missing };
   }
-  function openLib() { openSheet('Ton compte Spotify', renderLib); libLoad(false); }
+  // Fiches du compte : marquées pour être redessinées quand les données arrivent
+  function openAcc(label, fn) { openSheet(label, fn); state.stack[state.stack.length - 1].acc = true; }
+  function accRedraw() { const top = state.stack[state.stack.length - 1]; if (state.overlay === $('#sheet') && top && top.acc) top.fn(); }
+  function openAccount() { openAcc('Ton compte Spotify', renderAccount); libLoad(false); ageMem().then(accRedraw); }
   async function libLoad(force) {
     const L = state.lib = state.lib || {};
     if (L.busy) return;
     const owner = (spTok() || {}).id || '';
-    if (!force && !L.data) { try { const c = await DB.get('lib'); if (c && c.v === 1 && c.owner === owner) L.data = c; } catch {} }
-    if (L.data && !force) { if (sheetIs(renderLib)) renderLib(); return; }
+    if (!force && !L.data) { try { const c = await DB.get('lib'); if (c && c.v === 2 && c.owner === owner) L.data = c; } catch {} }
+    if (L.data && !force) { accRedraw(); return; }
     L.busy = true; L.err = ''; L.step = 'Lecture de ton compte Spotify…';
-    if (sheetIs(renderLib)) renderLib();
+    accRedraw();
     try {
       const data = await libFetch(s => { L.step = s; const el = $('#libStep'); if (el) el.textContent = s; });
       L.data = data; DB.set('lib', data).catch(() => {});
-      await artMem(); artFeed([...data.follows, ...data.top]);
+      await artMem(); artFeed([...data.follows, ...data.top, ...data.topSA]);
     } catch (e) { L.err = spMsg(e); }
-    finally { L.busy = false; if (sheetIs(renderLib)) renderLib(); }
+    finally { L.busy = false; accRedraw(); }
   }
-  function renderLib() {
-    const L = state.lib || {}, d = state.d, el = $('#sheetBody');
-    let html = `<h2 class="sheet-title" id="sheetTitle">Tes likes face à ton écoute</h2>`;
-    if (!spOn()) { el.innerHTML = html + `<p class="sub">Connecte d’abord ton compte Spotify.</p><div class="actions"><button class="btn" id="spSetup">Aller aux réglages</button></div>`; return; }
-    if (!L.data) {
-      el.innerHTML = html + (L.err ? `<p class="error">${esc(L.err)}</p><div class="actions"><button class="btn" id="libRefresh">Réessayer</button></div>`
-        : `<div class="progress"><div class="bar"><i class="indet"></i></div><p id="libStep">${esc(L.step || 'Lecture de ton compte Spotify…')}</p></div>`);
-      return;
-    }
-    const data = L.data, r = Core.library(d, state.x, state.ay, data, state.thr * 1000);
-    const yr = ts => new Date(ts).getFullYear(), more = (n, shown) => n > shown ? `<p class="hint" style="margin-top:8px">Et ${pl(n - shown, 'autre', 'autres')}.</p>` : '';
-    html += `<p class="sub">Tes titres likés et les artistes que tu suis, lus sur ton compte le ${fmtTs(data.at)}, comparés à ton historique (jusqu’au ${fmtTs(r.end)}). `
+  // En-tête commun : connexion requise, lecture en cours, erreur
+  function accHead(title, needData = true) {
+    const L = state.lib || {};
+    const html = `<h2 class="sheet-title" id="sheetTitle">${title}</h2>`;
+    if (!spOn()) return { done: html + `<p class="sub">Connecte d’abord ton compte Spotify.</p><div class="actions"><button class="btn" id="spSetup">Aller aux réglages</button></div>` };
+    if (needData && !L.data) return { done: html + (L.err ? `<p class="error">${esc(L.err)}</p><div class="actions"><button class="btn" id="libRefresh">Réessayer</button></div>`
+      : `<div class="progress"><div class="bar"><i class="indet"></i></div><p id="libStep">${esc(L.step || 'Lecture de ton compte Spotify…')}</p></div>`) };
+    return { html, L, data: L.data };
+  }
+  const needAuth = (data, kind) => (data && data.missing && data.missing.includes(kind)) || spLacks(kind);
+  const reauthBox = what => `<div class="callout"><span>${what}, Spotify demande une autorisation de plus : reconnecte ton compte une fois.</span><button class="btn small" id="spReauth">Reconnecter</button></div>`;
+  const yrOf = ts => new Date(ts).getFullYear();
+  const yearsTxt = y => y >= 1.95 ? `${NF.format(Math.round(y))} ans` : y >= 0.95 ? '1 an' : `${Math.max(1, Math.round(y * 12))} mois`;
+  const moreTxt = (n, shown) => n > shown ? `<p class="hint" style="margin-top:8px">Et ${pl(n - shown, 'autre', 'autres')}.</p>` : '';
+  const safeImg = u => u && SAFE_IMG.test(u) ? u : '';
+  const imgHero = (u, round) => safeImg(u) ? `<span class="art hero on${round ? ' round' : ''}" style="background-image:url(&quot;${esc(u)}&quot;)" aria-hidden="true"></span>` : '';
+
+  // Le hub : une carte par fiche, avec un avant-goût de chacune
+  function renderAccount() {
+    const h = accHead('Ton compte Spotify'), el = $('#sheetBody');
+    if (h.done) { el.innerHTML = h.done; return; }
+    const { data, L } = h, d = state.d, thr = state.thr * 1000;
+    const lib = Core.library(d, state.x, state.ay, data, thr);
+    let html = h.html + `<p class="sub">Lu sur ton compte le ${fmtTs(data.at)}, comparé à ton historique (jusqu’au ${fmtTs(lib.end)}). `
       + (L.busy ? `<span id="libStep">${esc(L.step || '')}</span>` : `<button class="linkbtn" id="libRefresh">Actualiser</button>`) + `</p>`;
     if (L.err) html += `<p class="error">${esc(L.err)}</p>`;
+    if (needAuth(data, 'playlists') || needAuth(data, 'recent')) html += reauthBox('Pour lire tes playlists et tes écoutes récentes');
+    const card = (k, title, sub) => `<button class="wrapped-cta soft" data-acc="${k}"><span>${title}<small>${esc(sub)}</small></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`;
+    html += card('likes', 'Tes likes', `${pl(lib.liked, 'titre liké', 'titres likés')} · ${pl(lib.timeline.foudre.length, 'coup de foudre', 'coups de foudre')} · ${NF.format(lib.forgotten.length)} oubliés depuis`);
+    if (data.playlists) {
+      const P = Core.playlistStats(d, state.ay, data.playlists, thr), n = P.reduce((s, p) => s + p.n, 0), h0 = P.reduce((s, p) => s + p.heard, 0);
+      html += card('playlists', 'Tes playlists', P.length ? `${pl(P.length, 'playlist', 'playlists')} · ${pct(n - h0, n)} % de leurs titres jamais écoutés` : 'Aucune playlist créée par toi');
+    } else html += card('playlists', 'Tes playlists', 'Autorisation à ajouter : reconnecte ton compte');
+    const A = Core.savedAlbums(d, state.ay, data.albums || [], thr);
+    html += card('albums', 'Tes albums', A.n ? `${pl(A.n, 'album sauvegardé', 'albums sauvegardés')} · ${NF.format(A.full.length)} écoutés en entier` : 'Aucun album sauvegardé');
+    const G = Core.musicAge(d, state.x, ageRel(), thr);
+    html += card('age', 'L’âge de ta musique', G.cover >= 0.05 ? `Surtout les années ${G.fav} · un titre a ${yearsTxt(G.age)} en moyenne quand tu l’écoutes` : 'Ta décennie préférée, tes nouveautés, tes plus vieux titres');
+    const N = Core.nowStats(d, state.ay, { topT: data.topST, topA: data.topSA, recent: data.recent }, thr);
+    html += card('now', 'En ce moment', `${pl(N.newArtists.length, 'nouvel artiste', 'nouveaux artistes')} depuis ton export · ton top des 4 dernières semaines`);
+    el.innerHTML = html;
+  }
+
+  // Tes likes : ce qui existait, plus les likes dans le temps
+  function renderLikes() {
+    const h = accHead('Tes likes'), el = $('#sheetBody');
+    if (h.done) { el.innerHTML = h.done; return; }
+    const { data } = h, d = state.d, r = Core.library(d, state.x, state.ay, data, state.thr * 1000), T = r.timeline;
+    let html = h.html + `<p class="sub">Tes titres likés et les artistes que tu suis, comparés à ton historique (jusqu’au ${fmtTs(r.end)}).</p>`;
     html += kpiGrid([[NF.format(r.liked), 'titres likés'], [pct(r.never.length, r.likedBefore) + ' %', 'likés jamais écoutés'], [P(r.likedShare) + ' %', 'de ton écoute va à tes likes'],
       [NF.format(r.forgotten.length), 'likés puis oubliés'], [NF.format(r.follows), 'artistes suivis'], [NF.format(r.followNever.length), 'suivis, jamais écoutés']]);
+    if (T.perYear.length > 1) html += chartBlock('Tes likes par année', T.n ? `La moitié de tes likes arrivent moins de ${pl(Math.max(1, Math.round(T.median / 864e5)), 'jour', 'jours')} après la première écoute.${T.blind ? ` ${pl(T.blind, 'titre a été liké', 'titres ont été likés')} avant même d’être écoutés.` : ''}` : '',
+      bars(T.perYear.map(e => e[1]), T.perYear.map(e => String(e[0]).slice(2)), T.perYear.map(e => `${e[0]} : ${pl(e[1], 'like', 'likes')}`), { maxLabel: NF.format(Math.max(...T.perYear.map(e => e[1]))) }));
+    if (T.foudre.length) html += block('Coups de foudre', `Likés le jour même de leur première écoute, et ce que tu en as fait depuis.`,
+      rankList(T.foudre.slice(0, 15).map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: 'liké le ' + fmtTs(o.at) })), 'plays') + moreTxt(T.foudre.length, 15));
+    if (T.tardif.length) html += block('Likés sur le tard', 'Des titres que tu as mis longtemps à liker après les avoir découverts.',
+      rankList(T.tardif.slice(0, 15).map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: yearsTxt(o.delay / (365.25 * 864e5)) + ' après' })), 'plays') + moreTxt(T.tardif.length, 15));
     if (r.notLiked.length) html += block('Tes plus écoutés, pas encore likés', 'Tes titres les plus écoutés de tous les temps qui ne sont pas dans tes titres likés.',
       rankList(r.notLiked.map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: fmtH(o.ms) })), 'plays')
       + `<div class="actions"><button class="btn" id="libLike">Liker ces ${NF.format(r.notLiked.length)} titres</button></div>`);
     if (r.never.length) html += block('Likés, jamais écoutés', `Dans tes titres likés, mais jamais écoutés au moins ${state.thr} s dans ton historique. Du like le plus récent au plus ancien.`,
-      rankList(r.never.slice(0, 30).map(o => o.t >= 0 ? { tk: o.t, t: o.name, sub: o.artist, img: o.img, v: 0, vt: 'liké en ' + yr(o.at) } : { t: o.name, sub: o.artist, img: o.img, v: 0, vt: o.at ? 'liké en ' + yr(o.at) : 'liké' }), 'plays', 'plain') + more(r.never.length, 30));
+      rankList(r.never.slice(0, 30).map(o => o.t >= 0 ? { tk: o.t, t: o.name, sub: o.artist, img: o.img, v: 0, vt: 'liké en ' + yrOf(o.at) } : { t: o.name, sub: o.artist, img: o.img, v: 0, vt: o.at ? 'liké en ' + yrOf(o.at) : 'liké' }), 'plays', 'plain') + moreTxt(r.never.length, 30));
     if (r.forgotten.length) html += block('Likés puis oubliés', 'Des titres likés que tu as souvent écoutés, mais plus depuis au moins un an.',
-      rankList(r.forgotten.slice(0, 20).map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: 'jusqu’en ' + yr(o.last) })), 'plays') + more(r.forgotten.length, 20));
+      rankList(r.forgotten.slice(0, 20).map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: 'jusqu’en ' + yrOf(o.last) })), 'plays') + moreTxt(r.forgotten.length, 20));
     if (r.followGone.length) html += block('Suivis, mais plus écoutés', 'Des artistes que tu suis et que tu n’as plus écoutés depuis au moins un an.',
-      rankList(r.followGone.slice(0, 20).map(o => ({ a: o.a, t: d.artists[o.a], sub: 'Dernière écoute le ' + fmtTs(state.ay.last[o.a]), v: state.ay.total[o.a] })), 'time') + more(r.followGone.length, 20));
+      rankList(r.followGone.slice(0, 20).map(o => ({ a: o.a, t: d.artists[o.a], sub: 'Dernière écoute le ' + fmtTs(state.ay.last[o.a]), v: state.ay.total[o.a] })), 'time') + moreTxt(r.followGone.length, 20));
     if (r.followNever.length) html += block('Suivis, presque jamais écoutés', 'Moins d’une heure d’écoute dans tout ton historique.',
-      rankList(r.followNever.slice(0, 20).map(o => o.a >= 0 ? { a: o.a, t: o.name, v: 0, vt: state.ay.total[o.a] > 0 ? fmtH(state.ay.total[o.a]) : 'jamais' } : { t: o.name, img: o.img, round: true, v: 0, vt: 'jamais' }), 'time', 'plain') + more(r.followNever.length, 20));
+      rankList(r.followNever.slice(0, 20).map(o => o.a >= 0 ? { a: o.a, t: o.name, v: 0, vt: state.ay.total[o.a] > 0 ? fmtH(state.ay.total[o.a]) : 'jamais' } : { t: o.name, img: o.img, round: true, v: 0, vt: 'jamais' }), 'time', 'plain') + moreTxt(r.followNever.length, 20));
     if (r.notFollowed.length) html += block('Tes favoris que tu ne suis pas', 'Tes artistes les plus écoutés de tous les temps qui ne sont pas dans tes artistes suivis.',
       rankList(r.notFollowed.map(a => ({ a, t: d.artists[a], v: state.ay.total[a] })), 'time'));
     if (r.spTop.length) html += block('Ce que Spotify croit savoir', `Le top artistes que Spotify calcule sur environ un an, et leur rang dans les 12 derniers mois de ton historique (jusqu’au ${fmtTs(r.end)}).`,
       rankList(r.spTop.map(o => o.a >= 0 ? { a: o.a, t: o.name, v: 0, vt: o.rank ? `n° ${o.rank} chez toi` : 'pas dans tes 12 derniers mois' } : { t: o.name, img: o.img, round: true, v: 0, vt: 'absent de ton historique' }), 'plays', 'plain'));
+    el.innerHTML = html;
+  }
+
+  // Tes playlists (celles que tu as créées, ou collaboratives)
+  function renderPlaylists() {
+    const h = accHead('Tes playlists'), el = $('#sheetBody');
+    if (h.done) { el.innerHTML = h.done; return; }
+    const { data } = h, d = state.d;
+    let html = h.html;
+    if (!data.playlists) { el.innerHTML = html + reauthBox('Pour lire tes playlists'); return; }
+    const P = Core.playlistStats(d, state.ay, data.playlists, state.thr * 1000).sort((a, b) => b.msY - a.msY);
+    html += `<p class="sub">Les écoutes comptées sont celles des titres de chaque playlist, d’où qu’elles viennent : ton historique ne dit pas depuis quelle playlist tu as lancé un titre.${data.followedPl === 1 ? ' La playlist que tu suis (de Spotify ou de quelqu’un d’autre) n’est pas comptée : Spotify ne donne plus son contenu.'
+      : data.followedPl ? ` Les ${NF.format(data.followedPl)} playlists que tu suis (de Spotify ou d’autres personnes) ne sont pas comptées : Spotify ne donne plus leur contenu.` : ''}</p>`;
+    if (!P.length) { el.innerHTML = html + `<p class="empty">Tu n’as créé aucune playlist.</p>`; return; }
+    const n = P.reduce((s, p) => s + p.n, 0), heard = P.reduce((s, p) => s + p.heard, 0), slp = P.reduce((s, p) => s + p.sleeping.length, 0);
+    html += kpiGrid([[NF.format(P.length), 'playlists'], [NF.format(n), 'titres'], [pct(n - heard, n) + ' %', 'jamais écoutés'],
+      [fmtH(P.reduce((s, p) => s + p.msY, 0)), 'sur leurs titres en 12 mois'], [NF.format(slp), 'pas réécoutés depuis leur ajout'], [fmtH(P.reduce((s, p) => s + p.dur, 0)), 'de musique au total']]);
+    const big = P.filter(p => p.n >= 10), asleep = big.length ? big.reduce((b, p) => p.sleeping.length / p.n > b.sleeping.length / b.n ? p : b) : null;
+    const facts = [];
+    if (P[0].msY > 0) facts.push(['La plus vivante', P[0].name, `${fmtH(P[0].msY)} d’écoute de ses titres sur les 12 derniers mois.`, P[0].id]);
+    if (asleep && asleep.sleeping.length) facts.push(['La plus endormie', asleep.name, `${pct(asleep.sleeping.length, asleep.n)} % de ses titres pas réécoutés depuis leur ajout.`, asleep.id]);
+    if (facts.length) html += `<div class="facts">${facts.map(([l, w, p, id]) => `<div class="fact"><span class="lbl">${l}</span><span class="who"><button class="linkbtn" data-plst="${esc(id)}">${esc(w)}</button></span><p>${p}</p></div>`).join('')}</div>`;
+    html += block('Toutes tes playlists', 'Par temps d’écoute de leurs titres sur les 12 derniers mois de ton historique. Touche une playlist pour le détail.',
+      rankList(P.map(p => ({ attr: `data-plst="${esc(p.id)}"`, img: p.img, t: p.name, sub: `${pl(p.n, 'titre', 'titres')} · ${pct(p.n - p.heard, p.n)} % jamais écoutés`, v: p.msY })), 'time'));
+    el.innerHTML = html;
+  }
+  function renderPlOne(id) {
+    const h = accHead('Playlist'), el = $('#sheetBody');
+    if (h.done) { el.innerHTML = h.done; return; }
+    const { data } = h, d = state.d, raw = (data.playlists || []).find(p => p.id === id);
+    if (!raw) { el.innerHTML = `<p class="empty">Cette playlist n’est plus dans les données lues sur ton compte.</p>`; return; }
+    const p = Core.playlistStats(d, state.ay, [raw], state.thr * 1000)[0];
+    let html = imgHero(raw.img) + `<h2 class="sheet-title" id="sheetTitle">${esc(p.name)}</h2><p class="sub"><a href="https://open.spotify.com/playlist/${encodeURIComponent(p.id)}" target="_blank" rel="noopener">Ouvrir dans Spotify</a></p>`;
+    html += kpiGrid([[NF.format(p.n), 'titres'], [fmtH(p.dur), 'de musique'], [p.avgYear ? String(p.avgYear) : '–', 'année de sortie moyenne'],
+      [pct(p.exp, p.n) + ' %', 'titres explicites'], [pct(p.n - p.heard, p.n) + ' %', 'jamais écoutés'], [fmtH(p.msY), 'écoutés sur 12 mois']]);
+    if (p.tops.length) html += block('Les plus écoutés', 'Les titres de la playlist que tu as le plus écoutés, d’où que tu les aies lancés.',
+      rankList(p.tops.map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: fmtH(o.ms) })), 'plays'));
+    if (p.sleeping.length) html += block('Pas réécoutés depuis leur ajout', 'Ajoutés à la playlist, puis plus jamais écoutés au moins ' + state.thr + ' s. Du plus récent au plus ancien ajout.',
+      rankList(p.sleeping.slice(0, 30).map(o => ({ ...(o.t >= 0 ? { tk: o.t } : {}), t: o.name, sub: o.artist, img: o.img, v: 0, vt: 'ajouté le ' + fmtTs(o.at) })), 'plays', 'plain') + moreTxt(p.sleeping.length, 30));
+    if (p.artists.length) html += block('Les artistes les plus présents', '', rankList(p.artists.map(([name, c]) => ({ t: name, v: c, vt: pl(c, 'titre', 'titres') })), 'plays'));
+    el.innerHTML = html;
+  }
+
+  // Tes albums sauvegardés
+  function renderAlbums() {
+    const h = accHead('Tes albums'), el = $('#sheetBody');
+    if (h.done) { el.innerHTML = h.done; return; }
+    const { data } = h, d = state.d, A = Core.savedAlbums(d, state.ay, data.albums || [], state.thr * 1000);
+    let html = h.html;
+    if (!A.n) { el.innerHTML = html + `<p class="empty">Tu n’as sauvegardé aucun album dans ta bibliothèque Spotify.</p>`; return; }
+    const alIdx = new Map(); d.albums.forEach((n, al) => alIdx.set(albKey(d.artists[d.alArtist[al]], n), al));
+    const row = (o, extra) => { const al = alIdx.get(albKey(o.artist, o.name)); return { ...(al !== undefined ? { al } : {}), img: o.img, t: o.name, sub: o.artist, ...extra }; };
+    html += `<p class="sub">Les albums de ta bibliothèque Spotify, comparés à ton historique (jusqu’au ${fmtTs(A.end)}).</p>`;
+    html += kpiGrid([[NF.format(A.n), 'albums sauvegardés'], [NF.format(A.full.length), 'écoutés en entier'], [NF.format(A.never.length), 'jamais écoutés'],
+      [NF.format(A.partial.length), 'à peine commencés']], 'k4');
+    if (A.full.length) html += block('Écoutés en entier', 'Chaque titre de l’album écouté au moins une fois.', rankList(A.full.slice(0, 20).map(o => row(o, { v: o.ms, v2: pl(o.n, 'titre', 'titres') })), 'time') + moreTxt(A.full.length, 20));
+    if (A.partial.length) html += block('À peine commencés', 'Au plus un tiers des titres écoutés.', rankList(A.partial.slice(0, 20).map(o => row(o, { v: 0, vt: `${o.heard} sur ${o.n} titres` })), 'plays', 'plain') + moreTxt(A.partial.length, 20));
+    if (A.never.length) html += block('Jamais écoutés', 'Sauvegardés, mais aucun titre écouté au moins ' + state.thr + ' s.', rankList(A.never.slice(0, 20).map(o => row(o, { v: 0, vt: o.at ? 'sauvegardé en ' + yrOf(o.at) : 'sauvegardé' })), 'plays', 'plain') + moreTxt(A.never.length, 20));
+    html += block('Tous tes albums sauvegardés', 'Par temps d’écoute.', rankList(A.all.slice(0, 30).map(o => row(o, { v: o.ms, v2: `${o.heard} sur ${o.n} titres` })), 'time') + moreTxt(A.all.length, 30));
+    el.innerHTML = html;
+  }
+
+  // L'âge de ta musique
+  function renderAge() {
+    const h = accHead('L’âge de ta musique', false), el = $('#sheetBody');
+    if (h.done) { el.innerHTML = h.done; return; }
+    if (!AGE.mem) { el.innerHTML = h.html + `<p class="sub">Chargement…</p>`; return; }
+    const d = state.d, G = Core.musicAge(d, state.x, ageRel(), state.thr * 1000), todo = ageTodo().length;
+    const minutes = Math.max(1, Math.round(todo * 0.35 / 60));
+    let html = h.html;
+    if (AGE.busy) html += `<div class="progress"><div class="bar"><i class="indet"></i></div><p id="ageStep">${esc(AGE.step || 'Dates de sortie…')}</p></div>`;
+    if (AGE.err) html += `<p class="error">${esc(AGE.err)}</p>`;
+    if (G.cover < 0.05) {
+      html += `<p class="sub">Spotify donne la date de sortie de chaque album. La page la demande pour tes ${AGE_TOP} albums les plus écoutés, qui couvrent l’essentiel de ton écoute, puis la garde sur cet appareil.</p>`;
+      if (!AGE.busy) html += `<div class="actions"><button class="btn" id="ageRun">Calculer (${pl(todo, 'demande', 'demandes')}, environ ${minutes} min)</button></div>`;
+      el.innerHTML = html; return;
+    }
+    const ys = G.years.filter(o => o.known > 0);
+    html += `<p class="lead2">Tu écoutes surtout de la musique des années ${G.fav}. En moyenne, un titre a ${yearsTxt(G.age)} quand tu l’écoutes.</p>`;
+    html += kpiGrid([['années ' + G.fav, 'ta décennie'], [yearsTxt(G.age), 'âge moyen à l’écoute'], [P(G.fresh) + ' %', 'de nouveautés (moins d’un an)'], [P(G.cover) + ' %', 'de ton écoute couverte']], 'k4');
+    if (ys.length > 1) html += chartBlock('Âge de ce que tu écoutes, année par année', 'L’âge moyen d’un titre au moment où tu l’écoutes.',
+      bars(ys.map(o => o.age), ys.map(o => String(o.y).slice(2)), ys.map(o => `${o.y} : ${yearsTxt(o.age)}, sortis en moyenne en ${Math.round(o.relYear)} · ${P(o.cover)} % de l’écoute couverte`), { maxLabel: yearsTxt(Math.max(...ys.map(o => o.age))) }));
+    if (ys.length > 1) html += chartBlock('Ta part de nouveautés', 'Titres sortis moins d’un an avant que tu les écoutes.',
+      bars(ys.map(o => P(o.fresh)), ys.map(o => String(o.y).slice(2)), ys.map(o => `${o.y} : ${P(o.fresh)} % de nouveautés`), { color: 'var(--accent2)', maxLabel: Math.max(...ys.map(o => P(o.fresh))) + ' %' }));
+    const K = G.decades.reduce((s, e) => s + e[1], 0);
+    if (G.decades.length > 1) html += chartBlock('Par décennie de sortie', '', bars(G.decades.map(e => P(e[1] / K)), G.decades.map(e => '’' + String(e[0]).slice(2)), G.decades.map(e => `Années ${e[0]} : ${P(e[1] / K)} % de ton écoute`), { h: 140, maxLabel: Math.max(...G.decades.map(e => P(e[1] / K))) + ' %' }));
+    if (G.oldest.length) html += block('Tes plus vieux titres', 'Les plus anciens que tu as écoutés au moins 5 fois.',
+      rankList(G.oldest.map(o => ({ tk: o.t, t: d.tName[o.t], sub: d.artists[d.tArtist[o.t]], v: o.pl, v2: 'sorti en ' + new Date(o.rel).getUTCFullYear() })), 'plays'));
+    html += `<p class="hint" style="color:var(--muted);font-size:14px">Calculé sur ${P(G.cover)} % de ton temps d’écoute : les albums dont la date est connue.${todo && !AGE.busy ? ` <button class="linkbtn" id="ageRun">Compléter (${pl(todo, 'demande', 'demandes')})</button>` : ''}</p>`;
+    el.innerHTML = html;
+  }
+
+  // Depuis l'export : top des 4 dernières semaines et écoutes récentes
+  function renderNow() {
+    const h = accHead('En ce moment'), el = $('#sheetBody');
+    if (h.done) { el.innerHTML = h.done; return; }
+    const { data } = h, d = state.d, N = Core.nowStats(d, state.ay, { topT: data.topST, topA: data.topSA, recent: data.recent }, state.thr * 1000);
+    let html = h.html + `<p class="sub">Ton historique s’arrête le ${fmtTs(N.end)}. Spotify donne ton top des 4 dernières semaines et tes 50 dernières écoutes : de quoi voir ce qui a changé depuis.</p>`;
+    if (needAuth(data, 'recent')) html += reauthBox('Pour lire tes écoutes récentes');
+    html += kpiGrid([[NF.format(N.newArtists.length), 'nouveaux artistes'], [NF.format(N.back.length), 'retours'], [NF.format(N.topT.filter(o => !o.pl).length), 'titres du moment absents de ton historique'],
+      [data.recent ? NF.format(N.after.length) : '–', 'de tes 50 dernières écoutes après l’export']], 'k4');
+    if (N.newArtists.length) html += `<p class="sub">Nouvelles têtes : ${N.newArtists.slice(0, 8).map(esc).join(', ')}${N.newArtists.length > 8 ? '…' : ''}.</p>`;
+    if (N.topT.length) html += block('Ton top du moment', 'Les titres que Spotify place en tête de tes 4 dernières semaines, et leur rang dans ton historique.',
+      rankList(N.topT.slice(0, 30).map(o => o.t >= 0 && o.pl ? { tk: o.t, t: o.name, sub: o.artist, img: o.img, v: 0, vt: o.rank ? `n° ${NF.format(o.rank)} de ton historique` : 'déjà écouté' } : { t: o.name, sub: o.artist, img: o.img, v: 0, vt: 'nouveau' }), 'plays', 'plain'));
+    if (N.topA.length) html += block('Tes artistes du moment', 'Sur les 4 dernières semaines.',
+      rankList(N.topA.slice(0, 30).map(o => ({ ...(o.a >= 0 ? { a: o.a } : {}), t: o.name, img: o.img, round: true, v: 0,
+        vt: o.kind === 'new' ? 'nouvelle tête' : o.kind === 'back' ? `retour, rien depuis ${yrOf(o.last)}` : `n° ${NF.format(o.rank)} de tous les temps` })), 'plays', 'plain'));
+    if (N.after.length) html += block('Écoutés depuis ton export', 'Parmi tes 50 dernières écoutes.',
+      rankList(N.after.map(o => ({ t: o.name, sub: o.artist, img: o.img, v: 0, vt: dmFmt.format(new Date(o.at)) })), 'plays', 'plain'));
     el.innerHTML = html;
   }
 
@@ -2832,7 +3215,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <div class="row"><label for="spArt">Pochettes et photos d’artistes<small>Demandées à Spotify au fil de ta navigation, puis gardées sur cet appareil.</small></label>
           <select id="spArt"><option value="1" ${store.get('spArt', true) ? 'selected' : ''}>Oui</option><option value="0" ${store.get('spArt', true) ? '' : 'selected'}>Non</option></select></div>
       </div>
-      <div class="actions"><button class="btn ghost" data-libopen="1">Tes likes face à ton écoute</button></div>
+      <div class="actions"><button class="btn ghost" data-libopen="1">Les stats de ton compte</button></div>
       <p class="hint" style="margin-top:10px">La page lit et modifie seulement ton compte Spotify (playlists, likes, lecture) : ton historique reste sur cet appareil. Pour lui retirer l’accès : <a href="https://www.spotify.com/account/apps/" target="_blank" rel="noopener">spotify.com/account/apps</a>.</p></div>`;
     // Appli partagée : un seul bouton (la personne qui a partagé le lien doit avoir ajouté ce compte chez Spotify)
     if (SP_APP_CID && !store.get('spCid', '') && !state.spOwn) return head + `<p class="hint">${what}</p>
@@ -2868,7 +3251,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     else toast(`Compte Spotify connecté${(spTok() || {}).name ? ' : ' + spTok().name : ''}.`);
     if (!state.d) return;
     state.tab = (cb.ret && cb.ret.tab) || 'reglages'; render();
-    if (cb.ok && cb.ret && cb.ret.pl) openPlaylist(cb.ret.pl);
+    if (cb.ok && cb.ret && cb.ret.acc) openAccount();
+    else if (cb.ok && cb.ret && cb.ret.pl) openPlaylist(cb.ret.pl);
     else if (state.tab === 'reglages') { const b = $('#spBlock'); if (b) b.scrollIntoView({ block: 'start' }); }
   }
 
@@ -2945,7 +3329,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   document.addEventListener('click', async e => {
     const tipEl = e.target.closest('.chart [data-tip]');
     if (tipEl) { tipEl.closest('.chart').querySelector('.tip').textContent = tipEl.dataset.tip; return; }
-    const it = e.target.closest('[data-artist],[data-album],[data-track],[data-gpair],[data-gartist],[data-gperson]');
+    const it = e.target.closest('[data-artist],[data-album],[data-track],[data-gpair],[data-gartist],[data-gperson],[data-plst]');
     if (it) { openItem(it); return; }
     const t = e.target.closest('button');
     if (t) {
@@ -3042,7 +3426,13 @@ if (typeof module !== 'undefined') module.exports = Core;
         try { ev.prompt(); await ev.userChoice; } catch {}
         render();
       }
-      else if (t.dataset.libopen) openLib();
+      else if (t.dataset.libopen) openAccount();
+      else if (t.dataset.acc) {
+        const v = { likes: ['Tes likes', renderLikes], playlists: ['Tes playlists', renderPlaylists], albums: ['Tes albums', renderAlbums], age: ['L’âge de ta musique', renderAge], now: ['En ce moment', renderNow] }[t.dataset.acc];
+        if (v) { openAcc(v[0], v[1]); if (t.dataset.acc === 'age') ageMem().then(accRedraw); }
+      }
+      else if (t.id === 'spReauth') { t.disabled = true; t.textContent = 'Ouverture de Spotify…'; try { await spLogin({ tab: state.tab, acc: true }); } catch { t.disabled = false; t.textContent = 'Reconnecter'; } }
+      else if (t.id === 'ageRun') ageFill();
       else if (t.id === 'libRefresh') libLoad(true);
       else if (t.id === 'libLike') {
         const L = state.lib; if (!L || !L.data) return;
@@ -3056,7 +3446,7 @@ if (typeof module !== 'undefined') module.exports = Core;
           DB.set('lib', L.data).catch(() => {});
           toast(`${pl(uris.length, 'titre ajouté', 'titres ajoutés')} à tes titres likés.`);
         });
-        if (sheetIs(renderLib)) renderLib();
+        accRedraw();
       }
       else if (t.dataset.ignore !== undefined) {
         const name = state.d.artists[+t.dataset.ignore];
@@ -3094,7 +3484,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
   });
   function openItem(el) {
-    if (el.dataset.gpair !== undefined) { const [i, j] = el.dataset.gpair.split('-').map(Number); openDuel(i, j); }
+    if (el.dataset.plst !== undefined) { const id = el.dataset.plst; openAcc('Playlist', () => renderPlOne(id)); }
+    else if (el.dataset.gpair !== undefined) { const [i, j] = el.dataset.gpair.split('-').map(Number); openDuel(i, j); }
     else if (el.dataset.gartist !== undefined) openGroupArtist(el.dataset.gartist);
     else if (el.dataset.gperson !== undefined) openPerson(+el.dataset.gperson);
     else if (el.dataset.track !== undefined) openTrack(+el.dataset.track);
@@ -3110,7 +3501,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
     if (e.key === 'Escape' && state.overlay) closeOverlay();
     if (e.key === 'Enter' && e.target.id === 'plQ') { const b = document.querySelector('[data-plartist]'); if (b) { e.preventDefault(); b.click(); } }
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('li[data-artist],li[data-album],li[data-track],li[data-gpair],li[data-gartist],li[data-gperson]')) { e.preventDefault(); openItem(e.target); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('li[data-artist],li[data-album],li[data-track],li[data-gpair],li[data-gartist],li[data-gperson],li[data-plst]')) { e.preventDefault(); openItem(e.target); }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'q') { state.q = e.target.value; renderTopsList(); }
