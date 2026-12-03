@@ -1,6 +1,6 @@
 # Mon historique d’écoute
 
-Tes années d’écoute Spotify en un coup d’œil : tops par année, habitudes, découvertes, jours marquants, résumé annuel façon « Wrapped », playlists, et comparaison entre amis.
+Tes années d’écoute Spotify en un coup d’œil : tops par année, habitudes, découvertes, jours marquants, résumé annuel façon « Wrapped » avec une carte à partager en story, playlists, et comparaison entre amis.
 
 **Tout est calculé dans ton navigateur.** Ton historique n’est envoyé nulle part : il reste sur ton appareil.
 
@@ -16,7 +16,7 @@ Onglet « Groupe » : chacun exporte son profil (un petit fichier de totaux, san
 
 ## Connexion à Spotify (facultative)
 
-Dans les réglages, la page peut se connecter à ton compte Spotify pour créer tes playlists directement avec leur pochette, afficher pochettes et photos d’artistes, lancer la lecture et comparer tes titres likés à ton écoute.
+Dans « Compte et réglages » (le rond en haut à droite, qui prend ensuite ta photo de profil), la page peut se connecter à ton compte Spotify pour créer tes playlists directement avec leur pochette, afficher pochettes et photos d’artistes, lancer la lecture et comparer tes titres likés à ton écoute.
 
 Spotify limite chaque « appli développeur » à 5 comptes, et son propriétaire doit avoir Premium. Pour être ajouté, envoie l’adresse mail de ton compte Spotify à la personne qui t’a partagé la page. Sans connexion, tout le reste fonctionne.
 
