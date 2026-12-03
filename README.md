@@ -1,6 +1,6 @@
 # Mon historique d’écoute
 
-Tes années d’écoute Spotify en un coup d’œil : tops par année, une année face à une autre, habitudes, découvertes, jours marquants, résumé annuel façon « Wrapped » avec une carte à partager en story, playlists, et comparaison entre amis.
+Tes années d’écoute Spotify en un coup d’œil : tops par année, une année face à une autre, « Ce jour-là » (ce que tu écoutais à la même date les autres années), habitudes, voyages en musique, découvertes, jours marquants, résumé annuel façon « Wrapped » avec une carte à partager en story, playlists, et comparaison entre amis.
 
 **Tout est calculé dans ton navigateur.** Ton historique n’est envoyé nulle part : il reste sur ton appareil.
 
