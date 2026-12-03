@@ -21,7 +21,9 @@
 :root{
   color-scheme: light;
   --bg:#EDEFF7; --surface:#FFFFFF; --ink:#1A1C3B; --muted:#5F6482; --line:#D9DCEB;
-  --accent:#4F35E8; --accent-soft:#E4E0FF; --accent2:#E8457A;
+  --accent:#4F35E8; --accent-soft:#E4E0FF; --accent2:#C42A60; --on-accent:#FFFFFF;
+  /* Thème clair : une ombre légère détache les cartes blanches du fond */
+  --shadow:0 1px 2px rgba(26,28,59,.05),0 10px 24px -14px rgba(26,28,59,.22);
   --c0:#4F35E8; --c1:#E8457A; --c2:#1FA38A; --c3:#F2A93B; --c4:#3D8BF2; --c5:#9A9DB8;
   /* Une couleur par personne du groupe */
   --p0:#4F35E8; --p1:#E8457A; --p2:#1FA38A; --p3:#E39A1E; --p4:#3D8BF2; --p5:#9B4DCA; --p6:#E2683C; --p7:#6B8F2A;
@@ -34,7 +36,7 @@
   :root:not([data-theme="light"]){
     color-scheme: dark;
     --bg:#131428; --surface:#1D1F3A; --ink:#EDEBFF; --muted:#A3A6C8; --line:#2E3157;
-    --accent:#9483FF; --accent-soft:#2D2A5E; --accent2:#FF7AA6;
+    --accent:#9483FF; --accent-soft:#272456; --accent2:#FF7AA6; --on-accent:#131428; --shadow:none;
     --c0:#9483FF; --c1:#FF7AA6; --c2:#3DD1B0; --c3:#F7C35F; --c4:#6AAEFF; --c5:#7C80A6;
     --p0:#9483FF; --p1:#FF7AA6; --p2:#3DD1B0; --p3:#F7C35F; --p4:#6AAEFF; --p5:#C68BF0; --p6:#FF9566; --p7:#A8CC5C;
     --ok:#3DD1B0; --ko:#FF7AA6;
@@ -43,7 +45,7 @@
 :root[data-theme="dark"]{
   color-scheme: dark;
   --bg:#131428; --surface:#1D1F3A; --ink:#EDEBFF; --muted:#A3A6C8; --line:#2E3157;
-  --accent:#9483FF; --accent-soft:#2D2A5E; --accent2:#FF7AA6;
+  --accent:#9483FF; --accent-soft:#272456; --accent2:#FF7AA6; --on-accent:#131428; --shadow:none;
   --c0:#9483FF; --c1:#FF7AA6; --c2:#3DD1B0; --c3:#F7C35F; --c4:#6AAEFF; --c5:#7C80A6;
   --p0:#9483FF; --p1:#FF7AA6; --p2:#3DD1B0; --p3:#F7C35F; --p4:#6AAEFF; --p5:#C68BF0; --p6:#FF9566; --p7:#A8CC5C;
   --ok:#3DD1B0; --ko:#FF7AA6;
@@ -61,8 +63,9 @@ button{cursor:pointer}
 .hidden{display:none!important}
 
 /* ---------- Import ---------- */
-#importView{min-height:100vh;display:flex;align-items:center}
-.import{padding:40px 0 60px}
+/* Centré verticalement par les marges : sur un petit écran, le haut ne sort plus de l'écran */
+#importView{min-height:100vh;display:flex}
+.import{padding:40px 0 60px;margin-block:auto}
 .import h1{font-size:clamp(34px,9vw,56px);line-height:1.02;font-weight:800;letter-spacing:-.02em;margin:0 0 14px}
 .import .lead{color:var(--muted);font-size:18px;margin:0 0 28px;max-width:36ch}
 .steps{list-style:none;padding:0;margin:0 0 28px;counter-reset:s}
@@ -73,10 +76,10 @@ button{cursor:pointer}
 .drop{display:flex;flex-direction:column;align-items:center;gap:10px;border:2px dashed var(--line);border-radius:22px;padding:26px 20px;text-align:center;background:var(--surface);transition:border-color .15s}
 .drop.over{border-color:var(--accent)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:999px;padding:13px 22px;
-  background:var(--accent);color:#fff;font-weight:600;font-size:16px}
+  background:var(--accent);color:var(--on-accent);font-weight:600;font-size:16px}
 .btn.ghost{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 2px var(--accent-soft)}
 .btn.danger{background:transparent;color:var(--accent2);box-shadow:inset 0 0 0 2px var(--accent2)}
-.btn.danger.armed{background:var(--accent2);color:#fff}
+.btn.danger.armed{background:var(--accent2);color:var(--on-accent)}
 .error.ok{background:var(--accent-soft)}
 .drop p{margin:12px 0 0;color:var(--muted);font-size:14px}
 .privacy{margin-top:18px;font-size:14px;color:var(--muted)}
@@ -130,7 +133,7 @@ section.view{padding-top:8px}
 
 .seg{display:flex;background:var(--surface);border-radius:999px;padding:4px;gap:4px;box-shadow:inset 0 0 0 1px var(--line);margin-bottom:10px}
 .seg button{flex:1 1 auto;min-width:0;border:0;background:transparent;border-radius:999px;padding:9px 4px;font-weight:600;font-size:clamp(14px,3.9vw,15px);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.seg button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.seg button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent)}
 .seg.small button{font-size:14px;padding:8px 4px}
 
 ol.rank{list-style:none;margin:0;padding:0;background:var(--surface);border-radius:18px;overflow:hidden}
@@ -190,9 +193,9 @@ ol.rank li[data-artist]:active,ol.rank li[data-album]:active,ol.rank li[data-tra
 .linkbtn{border:0;background:none;padding:0;color:var(--accent);font-weight:600;font-size:inherit;text-decoration:underline;text-underline-offset:3px;text-align:left}
 .sheet-head .left{display:flex;align-items:center;gap:10px}
 .search-group{font-size:15px;color:var(--muted);margin:16px 2px 8px;font-weight:700}
-.wrapped-cta{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;border:0;border-radius:18px;padding:16px 18px;background:var(--accent);color:#fff;font-weight:700;font-size:17px;margin:0 0 24px;text-align:left}
+.wrapped-cta{display:flex;width:100%;justify-content:space-between;align-items:center;gap:12px;border:0;border-radius:18px;padding:16px 18px;background:var(--accent);color:var(--on-accent);font-weight:700;font-size:17px;margin:0 0 24px;text-align:left}
 .wrapped-cta small{display:block;font-weight:400;font-size:14px;opacity:.85}
-.wrapped-cta svg{width:22px;height:22px;stroke:#fff;fill:none;stroke-width:2.2;flex:none}
+.wrapped-cta svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2.2;flex:none}
 .wrapped-cta.soft{background:var(--surface);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line);margin-bottom:14px}
 .wrapped-cta.soft small{color:var(--muted);opacity:1}
 .wrapped-cta.soft svg{stroke:var(--accent)}
@@ -229,7 +232,7 @@ ol.rank.plain .v{color:var(--muted);font-weight:600;font-size:14px}
 .trackact{margin:0 0 26px}
 a.btn{text-decoration:none}
 .btn:disabled{opacity:.6;cursor:default}
-.btn.ghost.armed{background:var(--accent);color:#fff;box-shadow:none}
+.btn.ghost.armed{background:var(--accent);color:var(--on-accent);box-shadow:none}
 .how p{margin:0 0 12px}
 .how code{font:14px/1.5 ui-monospace,Consolas,monospace;background:var(--bg);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
 .spcid{margin:0 0 12px}
@@ -417,7 +420,91 @@ table.vs td.win{font-weight:800}
 .quiz .qfeed strong{color:var(--ink)}
 .quiz .qfoot{display:flex;justify-content:flex-end;margin-top:14px}
 .quiz .qscore{font-size:clamp(48px,14vw,72px);font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
-@media (prefers-reduced-motion: reduce){*{transition:none!important}.bar i.indet{animation:none;width:100%;opacity:.5}.story-slide.anim>*,.story-slide.anim li{animation:none!important}}
+.kpis,ol.rank,.chart,.fact,.rate,.settings,.me,.quiz,.how,.empty,.matrix-wrap,table.vs{box-shadow:var(--shadow)}
+
+/* ---------- Année contre année ---------- */
+.cmprow{margin:-12px 0 22px}
+.cmpsel{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px}
+.cmpsel select{font:inherit;font-size:inherit;font-weight:800;letter-spacing:-.02em;color:var(--ink);background:var(--surface);border:0;border-radius:14px;padding:0 6px;box-shadow:inset 0 0 0 1px var(--line),var(--shadow);cursor:pointer}
+.cmpsel span{font-size:.5em;font-weight:700;color:var(--muted);letter-spacing:0}
+table.vs.cmp th[scope="row"]{white-space:normal}
+table.vs.cmp td{white-space:nowrap}
+table.vs .dl{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.mv{display:inline-block;font-style:normal;font-weight:700;font-size:12px;line-height:1.45;border-radius:6px;padding:0 6px;margin-right:6px;vertical-align:1px}
+.mv.up{color:color-mix(in srgb,var(--ok) 70%,var(--ink));background:color-mix(in srgb,var(--ok) 15%,transparent)}
+.mv.down{color:color-mix(in srgb,var(--ko) 70%,var(--ink));background:color-mix(in srgb,var(--ko) 14%,transparent)}
+.mv.new{color:var(--accent);background:var(--accent-soft)}
+.mv.same{color:var(--muted);background:color-mix(in srgb,var(--muted) 14%,transparent)}
+
+/* ---------- Signature : le vinyle (comme l'icône de l'appli) ---------- */
+/* Disque (artiste) : sa photo, ou une initiale, sur l'étiquette centrale ; des sillons et un reflet autour */
+:root{--vinyl:conic-gradient(from 20deg,transparent 0 8%,rgba(255,255,255,.12) 13%,transparent 19% 56%,rgba(255,255,255,.08) 62%,transparent 68%),repeating-radial-gradient(circle,#141528 0 1.2px,#272940 1.2px 3px)}
+.disc{--s:64px;--lc:var(--accent);position:relative;flex:none;width:var(--s);height:var(--s);border-radius:50%;display:grid;place-items:center;
+  background:var(--vinyl);box-shadow:0 10px 22px -10px rgba(10,10,30,.6),inset 0 0 0 1.5px rgba(255,255,255,.12)}
+.disc>i,.disc>.art{grid-area:1/1;width:66%;height:66%;border-radius:50%}
+.disc>i{display:grid;place-items:start center;padding-top:calc(var(--s)*.07);background:var(--lc);color:#fff;font-style:normal;font-weight:800;font-size:calc(var(--s)*.19);letter-spacing:-.02em;line-height:1}
+.disc>.art{background-color:transparent;opacity:0;transition:opacity .3s}
+.disc>.art.on{opacity:1}
+.disc::after{content:"";grid-area:1/1;z-index:1;width:7%;height:7%;min-width:4px;min-height:4px;border-radius:50%;background:#17182C}
+.disc:has(>.art.on)::after{display:none}
+/* Pochette (titre, album) : le disque dépasse sur la droite */
+.sleeve{--s:64px;--lc:var(--accent);position:relative;flex:none;width:var(--s);height:var(--s);margin-right:calc(var(--s)*.38)}
+.sleeve::before{content:"";position:absolute;top:5%;left:47%;width:90%;height:90%;border-radius:50%;
+  background:radial-gradient(circle,color-mix(in srgb,var(--lc) 70%,#fff) 0 21%,transparent 21.5%),var(--vinyl);
+  box-shadow:0 8px 18px -8px rgba(10,10,30,.6),inset 0 0 0 1.5px rgba(255,255,255,.12)}
+.sleeve>i,.sleeve>.art{position:absolute;inset:0;width:auto;height:auto;border-radius:7px;box-shadow:0 10px 22px -10px rgba(10,10,30,.6)}
+.sleeve>i{display:grid;place-items:center;background:linear-gradient(140deg,var(--lc),color-mix(in srgb,var(--lc) 55%,#000));color:#fff;font-style:normal;font-weight:800;font-size:calc(var(--s)*.34);line-height:1}
+.sleeve>.art{background-color:transparent;opacity:0;transition:opacity .3s}
+.sleeve>.art.on{opacity:1}
+/* Résumé : ton trio de tête */
+.rtop{display:flex;align-items:center;gap:16px;margin:12px 0 2px}
+.trio{display:flex;align-items:center;flex:none}
+.trio button{border:0;background:none;padding:0;border-radius:50%;display:block}
+.trio .t1{order:2;margin:0 -12px;position:relative;z-index:1}
+.trio .t2{order:1}.trio .t3{order:3}
+.trio .disc{--s:58px;box-shadow:0 0 0 3px var(--bg),0 10px 22px -10px rgba(10,10,30,.6)}
+.trio .t1 .disc{--s:82px}
+.rtop .cap{min-width:0}
+.rtop .cap span{display:block;font-size:12px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.rtop .cap b{display:block;font-size:16px;line-height:1.3;font-weight:700;overflow-wrap:anywhere}
+/* Tops : podium pour les trois premiers */
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;align-items:end;margin:8px 0 12px}
+.pod{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;border:0;background:none;padding:0;color:inherit;text-align:center;font:inherit;border-radius:16px}
+.pod.p1{order:2}.pod.p2{order:1}.pod.p3{order:3}
+.pod .disc,.pod .sleeve{--s:min(74px,20vw);margin-bottom:8px}
+.pod .sleeve{margin-right:0;transform:translateX(calc(var(--s)*-.19))}
+.pod.p1 .disc{--s:min(98px,26vw)}
+.pod.p1 .sleeve{--s:min(92px,22vw)}
+.pod .pt{font-weight:700;font-size:15px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;max-width:100%}
+.pod small{color:var(--muted);font-size:13px;line-height:1.25;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod .pv{font-size:14px;font-weight:700;color:var(--accent);font-variant-numeric:tabular-nums}
+.pod .step{order:9;align-self:stretch;display:grid;place-items:center;height:40px;margin-top:5px;border-radius:14px 14px 6px 6px;background:var(--surface);box-shadow:var(--shadow);font-size:20px;font-weight:800;color:var(--accent)}
+.pod.p1 .step{height:56px;background:var(--accent);color:var(--on-accent);font-size:26px}
+.pod.p3 .step{height:30px;font-size:17px}
+.pod[data-artist],.pod[data-album],.pod[data-track]{cursor:pointer}
+ol.rank.cont li:nth-child(-n+3) .n{color:var(--muted)}
+/* Fiches : un grand en-tête (photo floutée derrière le disque ou la pochette) */
+.fhead{--lc:var(--accent);position:relative;isolation:isolate;overflow:hidden;margin:0 -18px;height:216px;display:grid;place-items:center;
+  background:repeating-radial-gradient(circle at 50% 50%,rgba(255,255,255,.07) 0 1.5px,transparent 1.5px 14px),linear-gradient(160deg,var(--lc),color-mix(in srgb,var(--lc) 45%,#0B0B1E))}
+.fhead::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,transparent 55%,color-mix(in srgb,var(--bg) 75%,transparent) 88%,var(--bg))}
+.fhead .fbg{position:absolute;inset:-40px;width:auto;height:auto;border-radius:0;z-index:-2;background-color:transparent;filter:blur(28px) saturate(1.25);opacity:0;transition:opacity .4s}
+.fhead .fbg.on{opacity:.8}
+.fhead .disc{--s:164px}
+.fhead .disc>i,.fhead .disc>.art{width:74%;height:74%}
+.fhead .sleeve{--s:148px;transform:translateX(calc(var(--s)*-.19));margin-right:0}
+.fhead + .sheet-title{margin-top:2px}
+/* Écran d'accueil : le disque tourne pendant la lecture de l'historique */
+.import .brand{--s:84px;margin:0 0 22px}
+@keyframes spin{to{transform:rotate(1turn)}}
+#importView:has(#progress:not(.hidden)) .brand,.import:has(.drop.over) .brand{animation:spin 1.8s linear infinite}
+/* Transitions : une fiche arrive par le bas, un onglet en fondu */
+@keyframes sheetIn{from{opacity:0;transform:translateY(20px)}}
+@keyframes fadeIn{from{opacity:0}}
+.sheet:not(.hidden){animation:sheetIn .26s cubic-bezier(.2,.7,.2,1)}
+#sheetBody.enter{animation:sheetIn .22s cubic-bezier(.2,.7,.2,1)}
+section.view.enter{animation:fadeIn .2s ease}
+@media (prefers-reduced-motion: reduce){*{transition:none!important}.bar i.indet{animation:none;width:100%;opacity:.5}.story-slide.anim>*,.story-slide.anim li{animation:none!important}
+  .sheet,#sheetBody.enter,section.view.enter,.import .brand{animation:none!important}}
 </style>
 </head>
 <body>
@@ -425,6 +512,7 @@ table.vs td.win{font-weight:800}
 <!-- ================= IMPORT ================= -->
 <div id="importView" class="hidden">
   <div class="wrap import">
+    <span class="disc brand" style="--lc:#E8457A" aria-hidden="true"><i></i></span>
     <h1>Dix ans de musique, en un coup d’œil.</h1>
     <p class="lead">Dépose ton historique Spotify et découvre tes artistes, tes habitudes et tes années d’écoute.</p>
     <ol class="steps">
@@ -1232,6 +1320,46 @@ const Core = (() => {
     return out.sort((a, b) => b.e.all[j] - a.e.all[j]);
   }
 
+  // Le groupe au fil des années, à partir de l'analyse de chaque année : gs = [group(people, y), …]
+  function groupTimeline(gs) {
+    return gs.filter(g => g.n >= 2).map(g => {
+      const on = g.act, lead = on.reduce((b, i) => g.Q[i].total > g.Q[b].total ? i : b, on[0]);
+      const ps = g.pairs.slice().sort((a, b) => b.bc - a.bc), bp = ps[0], tp = g.gtop[0];
+      return { y: g.year, n: g.n, lead, hours: g.Q.map(q => q.on ? q.total : 0),
+        pairs: g.pairs.map(p => ({ i: p.i, j: p.j, bc: p.bc, bind: p.bind ? p.bind.name : '', bindKey: p.bind ? p.bind.key : '' })),
+        best: bp ? { i: bp.i, j: bp.j, bc: bp.bc, bind: bp.bind ? bp.bind.name : '', bindKey: bp.bind ? bp.bind.key : '' } : null,
+        top: tp ? { name: tp.e.name, key: tp.e.key, k: tp.k, sum: tp.sum, v: Array.from(tp.e.v) } : null };
+    });
+  }
+
+  // Deux années face à face : sa = l'année de référence, sb = l'année regardée (résultats de stats() pour chacune).
+  // Rangs en temps d'écoute ; « nouveau » = artiste écouté pour la première fois l'année regardée.
+  function compareYears(d, ay, sa, sb) {
+    const ya = sa.year, yb = sb.year, music = t => d.tKind[t] === 0;
+    const rk = (v, f) => { const l = top(v, 200, f), r = new Map(); l.forEach((i, k) => r.set(i, k + 1)); return { l, r }; };
+    const A0 = rk(sa.aMs), A1 = rk(sb.aMs), T0 = rk(sa.tMs, music), T1 = rk(sb.tMs, music);
+    // La première année de l'historique, tout paraît nouveau : on ne parle alors pas de découvertes (nFresh = -1)
+    const start = yb === ay.y0, firstY = a => !start && ay.first[a] < Infinity ? new Date(ay.first[a]).getFullYear() : 0;
+    const artists = A1.l.slice(0, 10).map(a => ({ a, r: A1.r.get(a), was: A0.r.get(a) || 0, fresh: firstY(a) === yb, ms: sb.aMs[a] }));
+    const tracks = T1.l.slice(0, 10).map(t => ({ t, r: T1.r.get(t), was: T0.r.get(t) || 0, ms: sb.tMs[t], pl: sb.tPl[t] }));
+    // Entrées : dans le top 50 de l'année regardée, hors du top 200 de la référence. Sorties : top 15 de la référence, hors du top 50.
+    const arrivals = A1.l.slice(0, 50).filter(a => !A0.r.has(a)).slice(0, 8).map(a => ({ a, r: A1.r.get(a), fresh: firstY(a) === yb, ms: sb.aMs[a] }));
+    const gone = A0.l.slice(0, 15).filter(a => !(A1.r.get(a) <= 50)).slice(0, 8).map(a => ({ a, was: A0.r.get(a), r: A1.r.get(a) || 0, ms: sa.aMs[a], now: sb.aMs[a] }));
+    let loyal = 0, nFresh = 0, freshMs = 0;
+    for (const a of A0.l.slice(0, 50)) loyal += sb.aMs[a];
+    for (let a = 0; a < sb.aMs.length; a++) if (sb.aMs[a] > 0 && firstY(a) === yb) { nFresh++; freshMs += sb.aMs[a]; }
+    const hab = s => {
+      const T = s.total || 1, h = s.hourMs; let pk = 0, we = 0;
+      for (let i = 1; i < 24; i++) if (h[i] > h[pk]) pk = i;
+      for (let w = 5; w < 7; w++) for (let i = 0; i < 24; i++) we += s.heat[w * 24 + i];
+      return { skip: s.all ? s.skips / s.all : 0, shuffle: s.all ? s.shuffle / s.all : 0, chosen: s.all ? s.chosen / s.all : 0,
+        night: (h[22] + h[23] + h[0] + h[1] + h[2] + h[3]) / T, weekend: we / T, peak: pk, session: s.ses.median, perDay: s.activeDays ? s.total / s.activeDays : 0 };
+    };
+    const kpi = s => ({ total: s.total, plays: s.plays, artists: s.artists, tracks: s.tracks, days: s.activeDays, streak: s.streak, pod: s.podMs });
+    return { ya, yb, a: { ...kpi(sa), ...hab(sa), lastTs: sa.lastTs }, b: { ...kpi(sb), ...hab(sb), lastTs: sb.lastTs },
+      artists, tracks, arrivals, gone, loyal: sb.total ? loyal / sb.total : 0, nFresh: start ? -1 : nFresh, freshShare: sb.total ? freshMs / sb.total : 0 };
+  }
+
   // Playlists : titres de musique classés par nombre d'écoutes, sans ceux qui n'ont pas de lien Spotify (fichiers locaux).
   // kind : 'top' (période), 'artist' (un artiste, sur la période), 'new' (titres découverts l'année `year`),
   // 'old' (beaucoup écoutés, mais plus depuis un an à la fin de l'historique ; période ignorée),
@@ -1466,7 +1594,7 @@ const Core = (() => {
 
   return { PLAT, platCat, createBuilder, addFile, finalize, derive, stats, top, isHistoryArray, artistYears, discovery, artistProfile, wrapped, itemProfile, maskOf,
     filterData, periodTops, keyDays, milestones, dayOf, playlist, library, savedAlbums, playlistStats, musicAge, nowStats, relTs,
-    buildProfile, isProfile, profilesIn, group, firstBetween, keyOf, ACTIVE_S };
+    buildProfile, isProfile, profilesIn, group, firstBetween, groupTimeline, compareYears, keyOf, ACTIVE_S };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1645,9 +1773,10 @@ if (typeof module !== 'undefined') module.exports = Core;
     `<div class="block"><h3>${title}</h3>${hint ? `<p class="hint">${hint}</p>` : ''}<div class="chart">${svg}<div class="tip"></div>${extra}</div></div>`;
   const block = (title, hint, inner) => `<div class="block"><h3>${title}</h3>${hint ? `<p class="hint">${hint}</p>` : ''}${inner}</div>`;
 
-  function rankList(items, metric, cls = '') {
+  function rankList(items, metric, cls = '', { start = 0, max: mx = 0 } = {}) {
     if (!items.length) return `<p class="empty">Rien à afficher sur cette période.</p>`;
-    const max = Math.max(...items.map(i => i.v), 1e-9);
+    const max = mx || Math.max(...items.map(i => i.v), 1e-9);
+    if (start) cls = (cls ? cls + ' ' : '') + 'cont';
     const fv = it => it.vt != null ? esc(it.vt) : metric === 'time' ? fmtH(it.v) : metric === 'pct' ? it.v + ' %' : NF.format(it.v);
     // Groupe : it.attr (attribut déjà échappé), it.pre (pastille), it.bars (une barre par personne)
     const bmax = Math.max(1e-9, ...items.flatMap(it => it.bars ? it.bars.map(b => b.v) : []));
@@ -1661,10 +1790,22 @@ if (typeof module !== 'undefined') module.exports = Core;
       return `<span class="art${k[0] === 'a' ? ' round' : ''}${k ? '' : ' none'}"${k ? ` data-art="${k}"` : ''} aria-hidden="true"></span>`;
     };
     // it.n : libellé à la place du rang (un mois, une année)
-    return `<ol class="rank${cls ? ' ' + cls : ''}${art ? ' withart' : ''}">${items.map((it, i) => `<li${it.attr ? ` ${it.attr} role="button" tabindex="0"` : it.tk != null ? ` data-track="${it.tk}" role="button" tabindex="0"` : it.al != null ? ` data-album="${it.al}" role="button" tabindex="0"` : it.a != null ? ` data-artist="${it.a}" role="button" tabindex="0"` : ''}><span class="n">${it.n != null ? esc(it.n) : i + 1}</span>${thumb(it)}<span class="t"><b>${it.pre || ''}${esc(it.t)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>
+    return `<ol class="rank${cls ? ' ' + cls : ''}${art ? ' withart' : ''}">${items.map((it, i) => `<li${it.attr ? ` ${it.attr} role="button" tabindex="0"` : it.tk != null ? ` data-track="${it.tk}" role="button" tabindex="0"` : it.al != null ? ` data-album="${it.al}" role="button" tabindex="0"` : it.a != null ? ` data-artist="${it.a}" role="button" tabindex="0"` : ''}><span class="n">${it.n != null ? esc(it.n) : i + 1 + start}</span>${thumb(it)}<span class="t"><b>${it.pre || ''}${esc(it.t)}</b>${it.sub || it.mv ? `<small>${it.mv ? `<em class="mv ${it.mv[0]}">${esc(it.mv[1])}</em>` : ''}${esc(it.sub || '')}</small>` : ''}</span>
       <span class="v">${fv(it)}${it.v2 ? `<small>${esc(it.v2)}</small>` : ''}</span>
       ${it.bars ? `<span class="mbars">${it.bars.map(b => `<i style="width:${(b.v / bmax * 100).toFixed(1)}%;background:${PC(b.c)}"></i>`).join('')}</span>`
         : `<span class="meter"><i style="width:${(it.v / max * 100).toFixed(1)}%"></i></span>`}</li>`).join('')}</ol>`;
+  }
+
+  // Les trois premiers d'un top, sur un podium (2 · 1 · 3 à l'écran, 1 · 2 · 3 pour les lecteurs d'écran)
+  function podium(items, metric, kind) {
+    const fv = it => metric === 'time' ? fmtH(it.v) : metric === 'picked' ? `${NF.format(it.v)} fois`
+      : kind === 'podcasts' ? pl(it.v, 'épisode', 'épisodes') : pl(it.v, 'écoute', 'écoutes');
+    return `<div class="podium">${items.slice(0, 3).map((it, i) => {
+      const key = it.tk != null ? 't' + it.tk : it.al != null ? 'l' + it.al : it.a != null ? 'a' + it.a : '';
+      const at = it.tk != null ? `data-track="${it.tk}"` : it.al != null ? `data-album="${it.al}"` : it.a != null ? `data-artist="${it.a}"` : '';
+      const tag = at ? 'button' : 'div';
+      return `<${tag} class="pod p${i + 1}" ${at}><span class="step">${i + 1}</span>${cover(key, it.t)}<span class="pt">${esc(it.t)}</span>${it.sub && !(metric === 'picked' && it.a != null) ? `<small>${esc(it.sub)}</small>` : ''}<span class="pv">${fv(it)}</span></${tag}>`;
+    }).join('')}</div>`;
   }
 
   /* ---------- Vues ---------- */
@@ -1705,7 +1846,12 @@ if (typeof module !== 'undefined') module.exports = Core;
     const maxM = months.reduce((a, m) => (s.moMs.get(m) || 0) > (s.moMs.get(a) || 0) ? m : a, months[0]);
 
     const d = state.d, yc = y => STORY_BG[(y % STORY_BG.length + STORY_BG.length) % STORY_BG.length];
-    let html = filterNote() + `<p class="hero">${hero}</p><p class="sub">${sub}</p>`;
+    const t3 = Core.top(s.aMs, 3), nm = a => esc(d.artists[a]);
+    let html = filterNote();
+    if (t3.length === 3) html += `<div class="rtop"><div class="trio">${t3.map((a, i) => `<button class="t${i + 1}" data-artist="${a}" aria-label="${nm(a)}, ${i + 1}${i ? 'ᵉ' : 'ᵉʳ'}">${cover('a' + a, d.artists[a])}</button>`).join('')}</div>`
+      + `<p class="cap"><span>Ton podium${state.year ? ' ' + state.year : ''}</span><b>${nm(t3[0])}, ${nm(t3[1])} et ${nm(t3[2])}</b></p></div>`;
+    html += `<p class="hero">${hero}</p><p class="sub">${sub}</p>`;
+    if (state.year && x.years.length >= 2) html += `<div class="cmprow"><button class="btn ghost small" data-cmp="${state.year}">Comparer avec ${cmpRef(state.year)}</button></div>`;
     // Résumé annuel : une grande carte pour l'année choisie, une carte par année sinon (avec la photo de l'artiste de l'année)
     const art = artOn() ? k => `<span class="art" data-art="${k}" aria-hidden="true"></span>` : () => '';
     if (state.year) {
@@ -1734,6 +1880,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       hint = `Ton année la plus chargée : ${best} (${fmtH(s.yrMs.get(best) || 0)}).`;
     }
     html += `<div class="block"><div class="hhead"><h3>${state.year ? 'Mois par mois' : 'Ton écoute au fil du temps'}</h3>${chartHead}</div><p class="hint">${hint}</p><div class="chart">${svg}<div class="tip"></div></div></div>`;
+    if (!state.year && x.years.length >= 2) { const lb = lastFull(); html += `<button class="wrapped-cta soft" data-cmp="${lb}"><span>Année contre année<small>${lb} face à ${cmpRef(lb)}, ou deux autres années : tops, entrées, sorties et habitudes.</small></span><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>`; }
 
     // Ton artiste et ton titre de chaque mois (ou de chaque année)
     const pt = periodTopsOf(state.year).filter(p => p.a >= 0);
@@ -1835,7 +1982,10 @@ if (typeof module !== 'undefined') module.exports = Core;
       : `Top 50${state.year ? ' de ' + state.year : ' de tous les temps'}, en ${m === 'time' ? 'temps d’écoute' : 'nombre d’écoutes'}. Une écoute compte à partir de ${state.thr} s.`;
     // La playlist reprend la période et le classement affichés (tes choix ou ton top)
     const plBtn = state.topKind === 'podcasts' || !items.length ? '' : `<button class="btn ghost small" data-plopen="top">Créer une playlist</button>`;
-    $('#topsList').innerHTML = `<div class="listhead"><p>${what}</p>${plBtn}</div>` + rankList(items, m, m === 'picked' ? 'wrapsub' : '');
+    const cls = m === 'picked' ? 'wrapsub' : '';
+    $('#topsList').innerHTML = `<div class="listhead"><p>${what}</p>${plBtn}</div>` + (items.length >= 3
+      ? podium(items, m, state.topKind) + (items.length > 3 ? rankList(items.slice(3), m, cls, { start: 3, max: items[0].v }) : '')
+      : rankList(items, m, cls));
   }
 
   function renderHabitudes() {
@@ -1964,7 +2114,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
       </div></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.11.</p>`;
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.13.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -2041,6 +2191,65 @@ if (typeof module !== 'undefined') module.exports = Core;
     return s + '</svg>';
   }
   const legendOf = qs => `<div class="legend">${qs.map(q => `<span><i style="background:${PC(q.color)}"></i>${esc(q.name)}</span>`).join('')}</div>`;
+  // Courbes : series = [{ color, vals }] (null = pas de donnée, la courbe s'interrompt), une zone tactile par point
+  function lineChart(series, labels, tipOf, { h = 180, fmt = v => String(v) } = {}) {
+    const W = chartW(), top = 22, bot = 24, n = labels.length, max = Math.max(1e-9, ...series.flatMap(se => se.vals.filter(v => v != null)));
+    const X = k => n < 2 ? W / 2 : 10 + k * (W - 20) / (n - 1), Y = v => h - bot - v / max * (h - top - bot);
+    let s = `<svg viewBox="0 0 ${W} ${h}" role="img"><text x="0" y="13" font-size="15">max ${esc(fmt(max))}</text>`;
+    labels.forEach((l, k) => { if (l) s += `<text x="${Math.min(W - 10, Math.max(10, X(k))).toFixed(1)}" y="${h - 6}" font-size="15" text-anchor="middle">${esc(l)}</text>`; });
+    s += `<line x1="0" x2="${W}" y1="${h - bot}" y2="${h - bot}" stroke="var(--line)" stroke-width="1"/>`;
+    let dots = '';
+    for (const se of series) {
+      let seg = [];
+      const flush = () => { if (seg.length > 1) s += `<polyline fill="none" stroke="${se.color}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${seg.join(' ')}"/>`; seg = []; };
+      se.vals.forEach((v, k) => {
+        if (v == null) { flush(); return; }
+        seg.push(`${X(k).toFixed(1)},${Y(v).toFixed(1)}`);
+        if (n <= 16) dots += `<circle cx="${X(k).toFixed(1)}" cy="${Y(v).toFixed(1)}" r="4" fill="${se.color}" stroke="var(--surface)" stroke-width="2"/>`;
+      });
+      flush();
+    }
+    const step = n < 2 ? W : (W - 20) / (n - 1);
+    labels.forEach((_, k) => { s += `<rect x="${(X(k) - step / 2).toFixed(1)}" y="${top}" width="${step.toFixed(1)}" height="${h - top - bot}" fill="transparent" data-tip="${esc(tipOf(k))}"/>`; });
+    return s + dots + '</svg>';
+  }
+  // « 2020, 2021 et 2023 », « de 2020 à 2024 »
+  function yearsText(ys) {
+    const runs = [];
+    for (const y of ys) { const r = runs[runs.length - 1]; if (r && y === r[1] + 1) r[1] = y; else runs.push([y, y]); }
+    const parts = runs.flatMap(([a, b]) => b - a >= 2 ? [`de ${a} à ${b}`] : b > a ? [String(a), String(b)] : [String(a)]);
+    return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' et ' + parts[parts.length - 1] : parts[0] || '';
+  }
+
+  // Le groupe au fil des années (vue « Tout ») : qui écoute le plus, compatibilité et artiste du groupe, année par année
+  function groupYearsHtml(tys) {
+    if (!state.gcache.has('tl')) state.gcache.set('tl', Core.groupTimeline(tys.map(y => G(y))));
+    const T = state.gcache.get('tl'), ppl = state.group.people;
+    if (T.length < 2) return '';
+    const seen = ppl.map((_, i) => i).filter(i => T.some(r => r.hours[i] > 0));
+    const series = seen.map(i => ({ color: PC(ppl[i].color), vals: T.map(r => r.hours[i] > 0 ? r.hours[i] / 3600 : null) }));
+    const wins = new Map(); T.forEach(r => wins.set(r.lead, [...(wins.get(r.lead) || []), r.y]));
+    const leads = [...wins].sort((p, q) => q[1].length - p[1].length).map(([i, ys]) => `${esc(ppl[i].name)} ${/^de /.test(yearsText(ys)) ? '' : 'en '}${yearsText(ys)}`).join(' ; ');
+    let html = chartBlock('Au fil des années', `Heures de musique par an. A le plus écouté : ${leads}.`,
+      lineChart(series, T.map(r => String(r.y).slice(2)), k => `${T[k].y} : ${seen.filter(i => T[k].hours[i] > 0).map(i => `${ppl[i].name} ${fmtS(T[k].hours[i])}`).join(', ')}`, { fmt: v => fmtH(v * 3.6e6) }),
+      legendOf(seen.map(i => ({ name: ppl[i].name, color: ppl[i].color }))));
+    const two = T.every(r => r.pairs.length === 1);
+    if (two) {
+      const f = T[0], l = T[T.length - 1], dl = P(l.best.bc) - P(f.best.bc);
+      const trend = Math.abs(dl) <= 3 ? 'Vos goûts restent aussi proches' : dl > 0 ? 'Vos goûts se rapprochent' : 'Vos goûts s’éloignent';
+      html += block('Votre compatibilité, année par année', `${trend} : ${P(f.best.bc)} % en ${f.y}, ${P(l.best.bc)} % en ${l.y}. À gauche, l’artiste qui vous a le plus rapprochés cette année-là.`,
+        rankList(T.map(r => ({ n: String(r.y), attr: r.best.bindKey ? `data-gartist="${esc(r.best.bindKey)}"` : '', t: r.best.bind || '–', v: P(r.best.bc) })), 'pct', 'lab'));
+    } else {
+      html += block('Le duo le plus proche, année par année', 'Chaque année, les deux personnes aux goûts les plus proches. Touche un duo pour le comparer en détail.',
+        rankList(T.map(r => ({ n: String(r.y), attr: `data-gpair="${r.best.i}-${r.best.j}"`, pre: `${dot(ppl[r.best.i].color)}${dot(ppl[r.best.j].color)}`,
+          t: `${ppl[r.best.i].name} et ${ppl[r.best.j].name}`, sub: r.best.bind ? `Ce qui les lie : ${r.best.bind}` : '', v: P(r.best.bc) })), 'pct', 'lab wrapsub'));
+    }
+    const tops = T.filter(r => r.top);
+    if (tops.length) html += block('L’artiste du groupe, année par année', 'Celui qui pèse le plus dans l’écoute de chacun, chaque personne comptant autant.',
+      rankList(tops.map(r => ({ n: String(r.y), attr: `data-gartist="${esc(r.top.key)}"`, t: r.top.name, sub: `Écouté par ${r.top.k} sur ${r.n}`, v: r.top.sum * 1000,
+        bars: seen.filter(i => r.hours[i] > 0).map(i => ({ c: ppl[i].color, v: r.top.v[i] })) })), 'time', 'lab'));
+    return html;
+  }
 
   /* ---------- Quiz : à qui est cette stat ? ---------- */
   const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -2155,6 +2364,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     html += block('Qui est proche de qui', 'Compatibilité calculée sur la part de son temps d’écoute que chacun donne à chaque artiste. Touche un duo pour le comparer en détail.',
       matrix + rankList(ps.map(p => ({ attr: `data-gpair="${p.i}-${p.j}"`, pre: `${dot(g.Q[p.i].color)}${dot(g.Q[p.j].color)}`, t: `${g.Q[p.i].name} et ${g.Q[p.j].name}`,
         sub: p.bind ? `Ce qui vous lie : ${p.bind.name}` : '', v: P(p.bc), v2: `${NF.format(p.common)} en commun` })), 'pct'));
+    if (!state.year) html += groupYearsHtml(groupYears());
 
     // Artistes en commun
     const cm = g.common.slice(0, 15).map(c => ({ attr: `data-gartist="${esc(c.e.key)}"`, t: c.e.name, sub: `Au moins ${fmtS(c.min)} chacun`, v: c.min * 1000,
@@ -2425,21 +2635,23 @@ if (typeof module !== 'undefined') module.exports = Core;
     $('#sheetBack').classList.toggle('hidden', state.stack.length < 2);
     $('#sheet .sheet-body').scrollTop = 0;
   }
+  // Rejoue l'animation d'entrée (fiche suivante ou précédente, changement d'onglet)
+  const enter = el => { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); };
   function openSheet(label, fn) {
     pushHist();
     state.stack.push({ label, fn });
     renderTopSheet();
-    if (state.overlay !== $('#sheet')) showEl($('#sheet'));
+    if (state.overlay !== $('#sheet')) showEl($('#sheet')); else enter($('#sheetBody'));
   }
   function backSheet() {
     if (state.hist) { history.back(); return; }
-    if (state.stack.length > 1) { state.stack.pop(); renderTopSheet(); } else hideOverlays();
+    if (state.stack.length > 1) { state.stack.pop(); renderTopSheet(); enter($('#sheetBody')); } else hideOverlays();
   }
   window.addEventListener('popstate', () => {
     if (state.ignorePop) { state.ignorePop = false; return; }
     if (!state.overlay) return;
     state.hist = Math.max(0, state.hist - 1);
-    if (state.overlay === $('#sheet') && state.stack.length > 1) { state.stack.pop(); renderTopSheet(); }
+    if (state.overlay === $('#sheet') && state.stack.length > 1) { state.stack.pop(); renderTopSheet(); enter($('#sheetBody')); }
     else { state.hist = 0; hideOverlays(); }
   });
 
@@ -2452,10 +2664,73 @@ if (typeof module !== 'undefined') module.exports = Core;
   function openAlbum(al) { openSheet('Fiche album', () => renderAlbum(al)); }
   function openTrack(t) { openSheet('Fiche titre', () => renderTrack(t)); }
 
+  /* ---------- Année contre année ---------- */
+  // Année de référence par défaut : l'année d'avant si elle existe, sinon la plus proche
+  const cmpRef = b => { const ys = state.x.years.filter(y => y !== b); return ys.includes(b - 1) ? b - 1 : ys.reduce((p, y) => Math.abs(y - b) < Math.abs(p - b) ? y : p, ys[0]); };
+  // L'historique s'arrête avant la fin de l'année (ou commence après son début) : la comparaison le signale
+  const partOf = y => { const s = S(y), a = new Date(s.firstTs), b = new Date(s.lastTs); return (b.getMonth() < 11 || b.getDate() < 20) && y === state.x.years[state.x.years.length - 1] ? `s’arrête au ${fmtTs(s.lastTs)}` : (a.getMonth() > 0 || a.getDate() > 10) && y === state.x.years[0] ? `ne commence qu’au ${fmtTs(s.firstTs)}` : ''; };
+  // Dernière année complète (l'année en cours n'est souvent pas finie dans l'historique)
+  const lastFull = () => { const ys = state.x.years, l = ys[ys.length - 1]; return ys.length > 2 && partOf(l) ? ys[ys.length - 2] : l; };
+  function openCompare(b) { state.cmp = { a: cmpRef(b), b }; openSheet('Année contre année', renderCompare); }
+  function renderCompare() {
+    const d = state.d, ys = state.x.years, { a, b } = state.cmp;
+    const sel = (id, v, lab) => `<select id="${id}" aria-label="${lab}">${ys.slice().reverse().map(y => `<option value="${y}"${y === v ? ' selected' : ''}>${y}</option>`).join('')}</select>`;
+    let html = `<h2 class="sheet-title cmpsel" id="sheetTitle">${sel('cmpB', b, 'Année regardée')}<span>face à</span>${sel('cmpA', a, 'Année de référence')}</h2>`;
+    if (a === b) { $('#sheetBody').innerHTML = html + `<p class="empty">Choisis deux années différentes.</p>`; return; }
+    const sa = S(a), sb = S(b), c = X('cmp' + a, () => Core.compareYears(d, state.ay, sa, sb), b);
+    const dl = sa.total ? Math.round((sb.total / sa.total - 1) * 100) : 0;
+    html += `<p class="sub">En ${b}, tu as écouté <b>${fmtH(sb.total)}</b> de musique, ${dl === 0 ? 'autant' : `<b>${Math.abs(dl)} % de ${dl > 0 ? 'plus' : 'moins'}</b>`} qu’en ${a}.
+      ${P(c.loyal)} % de ce temps est allé à des artistes de ton top 50 de ${a}${c.nFresh < 0 ? '.' : `, et tu as découvert ${pl(c.nFresh, 'artiste', 'artistes')} (${P(c.freshShare)} % du temps).`}</p>`;
+    const parts = [a, b].map(y => [y, partOf(y)]).filter(p => p[1]);
+    if (parts.length) html += `<p class="fnote">Attention : ${parts.map(([y, t]) => `${y} ${t}`).join(' et ')} dans ton historique.</p>`;
+
+    // Mois par mois : une courbe par année
+    const m0 = state.x.mo[0], m1 = state.x.mo[state.d.n - 1];
+    const mo = y => Array.from({ length: 12 }, (_, m) => y * 12 + m < m0 || y * 12 + m > m1 ? null : H(S(y).moMs.get(y * 12 + m) || 0));
+    const va = mo(a), vb = mo(b), mon = m => monFmt.format(new Date(Date.UTC(2000, m, 1))).replace('.', '');
+    html += chartBlock('Mois par mois', '', lineChart([{ color: 'var(--c5)', vals: va }, { color: 'var(--accent)', vals: vb }],
+      Array.from({ length: 12 }, (_, m) => mon(m).slice(0, 1).toUpperCase()),
+      m => `${mon(m)} : ${b} ${vb[m] == null ? '–' : fmtH(vb[m] * 3.6e6)}, ${a} ${va[m] == null ? '–' : fmtH(va[m] * 3.6e6)}`, { fmt: v => fmtH(v * 3.6e6) }),
+      `<div class="legend"><span><i style="background:var(--accent)"></i>${b}</span><span><i style="background:var(--c5)"></i>${a}</span></div>`);
+
+    // Les chiffres, côte à côte
+    const arrow = (x, y) => y > x ? '▲' : y < x ? '▼' : '=';
+    const rel = (x, y) => !x ? '' : `${arrow(x, y)} ${Math.abs(Math.round((y / x - 1) * 100))} %`;
+    const pts = (x, y) => `${arrow(P(x), P(y))} ${Math.abs(P(y) - P(x))} pt${Math.abs(P(y) - P(x)) >= 2 ? 's' : ''}`;
+    const abs = (x, y) => `${arrow(x, y)} ${NF.format(Math.abs(y - x))}`;
+    const row = (lab, x, y, f, dlt) => `<tr><th scope="row">${lab}</th><td>${f(x)}</td><td><b>${f(y)}</b>${dlt ? `<small class="dl">${dlt(x, y)}</small>` : ''}</td></tr>`;
+    const table = rows => `<table class="vs cmp"><thead><tr><th></th><th scope="col">${a}</th><th scope="col">${b}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
+    const A = c.a, B = c.b, pc = v => P(v) + ' %';
+    html += block('Les chiffres', '', table([
+      row('Temps d’écoute', A.total, B.total, fmtH, rel), row('Écoutes', A.plays, B.plays, v => NF.format(v), rel),
+      row('Artistes', A.artists, B.artists, v => NF.format(v), rel), row('Titres différents', A.tracks, B.tracks, v => NF.format(v), rel),
+      row('Jours d’écoute', A.days, B.days, v => NF.format(v), abs), row('Par jour d’écoute', A.perDay, B.perDay, fmtH, rel),
+      row('Plus longue série', A.streak, B.streak, v => pl(v, 'jour', 'jours'), abs),
+      ...(A.pod + B.pod >= 3.6e6 ? [row('Podcasts', A.pod, B.pod, fmtH, rel)] : [])]));
+    html += block('Tes habitudes', 'En points de pourcentage : 20 % → 25 %, c’est 5 points de plus.', table([
+      row('Titres passés', A.skip, B.skip, pc, pts), row('En aléatoire', A.shuffle, B.shuffle, pc, pts), row('Lancés par toi', A.chosen, B.chosen, pc, pts),
+      row('La nuit (22 h – 4 h)', A.night, B.night, pc, pts), row('Le week-end', A.weekend, B.weekend, pc, pts),
+      row('Heure de pointe', A.peak, B.peak, v => v + ' h'), row('Séance type', A.session, B.session, fmtH)]));
+
+    // Les tops, avec ce qui a bougé
+    const ord = n => n === 1 ? '1er' : n + 'ᵉ';
+    const mv = (r, was, fresh) => fresh ? ['new', 'nouveau'] : !was ? ['new', 'entrée'] : was > r ? ['up', `▲ ${was - r}`] : was < r ? ['down', `▼ ${r - was}`] : ['same', '='];
+    html += block(`Ton top artistes ${b}`, `Les places gagnées ou perdues depuis ${a}. Touche un artiste pour voir sa fiche.`,
+      rankList(c.artists.map(o => ({ a: o.a, t: d.artists[o.a], mv: mv(o.r, o.was, o.fresh), sub: o.was ? `${ord(o.was)} en ${a}` : o.fresh ? `découvert en ${b}` : `hors du top 200 en ${a}`, v: o.ms })), 'time'));
+    if (c.arrivals.length) html += block('Les entrées', `Dans ton top 50 de ${b}, mais pas dans ton top 200 de ${a}.`,
+      rankList(c.arrivals.map(o => ({ a: o.a, t: d.artists[o.a], mv: o.fresh ? ['new', 'nouveau'] : ['new', 'entrée'], sub: `${ord(o.r)} en ${b}`, v: o.ms })), 'time'));
+    if (c.gone.length) html += block('Les sorties', `Dans ton top 15 de ${a}, plus dans ton top 50 de ${b}.`,
+      rankList(c.gone.map(o => ({ a: o.a, t: d.artists[o.a], mv: ['down', o.now ? (o.r ? `▼ ${o.r - o.was}` : '▼ 200+') : 'disparu'],
+        sub: `${ord(o.was)} en ${a} → ${!o.now ? `plus écouté en ${b}` : o.r ? `${ord(o.r)} en ${b}` : `au-delà du top 200 en ${b}`}`, v: o.ms, v2: `en ${a}` })), 'time'));
+    html += block(`Ton top titres ${b}`, `Les places gagnées ou perdues depuis ${a}.`,
+      rankList(c.tracks.map(o => ({ tk: o.t, t: d.tName[o.t], mv: mv(o.r, o.was, false), sub: d.artists[d.tArtist[o.t]] + (o.was ? ` · ${ord(o.was)} en ${a}` : ''), v: o.ms, v2: pl(o.pl, 'écoute', 'écoutes') })), 'time'));
+    $('#sheetBody').innerHTML = html;
+  }
+
   function renderArtist(a) {
     const d = state.d, p = Core.artistProfile(d, state.x, state.ay, a, state.thr * 1000), ys = state.disc.years;
     let peak = ys[0]; ys.forEach(y => { if ((p.byYear.get(y) || 0) > (p.byYear.get(peak) || 0)) peak = y; });
-    let html = heroArt('a' + a) + `<h2 class="sheet-title" id="sheetTitle">${esc(d.artists[a])}</h2>
+    let html = ficheHead('a' + a, d.artists[a]) + `<h2 class="sheet-title" id="sheetTitle">${esc(d.artists[a])}</h2>
       <p class="sub">${p.rank === 1 ? 'Ton artiste numéro 1 de tous les temps.' : `${NF.format(p.rank)}ᵉ artiste le plus écouté de tous les temps.`}</p>` +
       kpiGrid([[fmtH(p.total), 'd’écoute'], [NF.format(p.plays), 'écoutes'], [NF.format(p.nTracks), 'titres différents'],
         [pct(p.skips, p.all) + ' %', 'titres passés'], [p.first !== Infinity ? fmtTs(p.first) : '–', 'première écoute'], [p.last > 0 ? fmtTs(p.last) : '–', 'dernière écoute']]);
@@ -2474,7 +2749,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     const p = Core.itemProfile(d, state.x, Core.maskOf(d, t => d.tAlbum[t] === al), state.thr * 1000);
     const rank = rankOf(S(0).alMs, al);
     let peak = ys[0]; ys.forEach(y => { if ((p.byYear.get(y) || 0) > (p.byYear.get(peak) || 0)) peak = y; });
-    let html = heroArt('l' + al) + `<h2 class="sheet-title" id="sheetTitle">${esc(d.albums[al])}</h2>
+    let html = ficheHead('l' + al, d.albums[al]) + `<h2 class="sheet-title" id="sheetTitle">${esc(d.albums[al])}</h2>
       <p class="sub">${linkBtn('artist', a, d.artists[a])} · ${rank === 1 ? 'ton album numéro 1 de tous les temps' : `${NF.format(rank)}ᵉ album le plus écouté`}</p>` +
       kpiGrid([[fmtH(p.total), 'd’écoute'], [NF.format(p.plays), 'écoutes'], [NF.format(p.tMs.size), 'titres écoutés'],
         [pct(p.done, p.all) + ' %', 'écoutés jusqu’au bout'], [p.first !== Infinity ? fmtTs(p.first) : '–', 'première écoute'], [p.last > 0 ? fmtTs(p.last) : '–', 'dernière écoute']]);
@@ -2491,7 +2766,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     const p = Core.itemProfile(d, state.x, m, state.thr * 1000);
     const rank = rankOf(S(0).tPl, t);
     let peak = ys[0]; ys.forEach(y => { if ((p.byYearPl.get(y) || 0) > (p.byYearPl.get(peak) || 0)) peak = y; });
-    let html = heroArt('t' + t) + `<h2 class="sheet-title" id="sheetTitle">${esc(d.tName[t])}</h2>
+    let html = ficheHead('t' + t, d.tName[t]) + `<h2 class="sheet-title" id="sheetTitle">${esc(d.tName[t])}</h2>
       <p class="sub">${linkBtn('artist', a, d.artists[a])}${al >= 0 ? ` · ${linkBtn('album', al, d.albums[al])}` : ''}</p>
       <p class="sub">${p.plays ? (rank === 1 ? 'Ton titre numéro 1 de tous les temps.' : `${NF.format(rank)}ᵉ titre le plus écouté de tous les temps.`) : ''}</p>` +
       kpiGrid([[NF.format(p.plays), 'écoutes'], [fmtH(p.total), 'd’écoute'], [pct(p.done, p.all) + ' %', 'écouté jusqu’au bout'],
@@ -2851,7 +3126,12 @@ if (typeof module !== 'undefined') module.exports = Core;
     });
   }
   new MutationObserver(() => { if (!ART.tm) ART.tm = setTimeout(() => { ART.tm = 0; artScan(); }, 40); }).observe(document.body, { childList: true, subtree: true });
-  const heroArt = key => artOn() ? `<span class="art hero${key[0] === 'a' ? ' round' : ''}" data-art="${key}" aria-hidden="true"></span>` : '';
+  // Signature vinyle : un disque pour un artiste, une pochette (avec son disque) pour un titre ou un album.
+  // Sans connexion Spotify, l'étiquette porte l'initiale sur une couleur tirée du nom ; avec, la photo s'y pose.
+  const lblColor = name => { let h = 7; for (const c of String(name)) h = (h * 31 + c.codePointAt(0)) >>> 0; return STORY_BG[h % (STORY_BG.length - 1)]; };
+  const initial = name => ([...String(name).replace(/^[^\p{L}\p{N}]+/u, '')][0] || '♪').toUpperCase();
+  const cover = (key, name, cls = '') => `<span class="${key[0] === 'a' ? 'disc' : 'sleeve'}${cls ? ' ' + cls : ''}" style="--lc:${lblColor(name)}" aria-hidden="true"><i>${esc(initial(name))}</i>${key && artOn() ? `<span class="art" data-art="${key}"></span>` : ''}</span>`;
+  const ficheHead = (key, name) => `<div class="fhead" style="--lc:${lblColor(name)}">${artOn() ? `<span class="art fbg" data-art="${key}" aria-hidden="true"></span>` : ''}${cover(key, name)}</div>`;
 
   /* Playlists créées dans le compte : une par type de liste (top d'une année, artiste…), mise à jour si on la recrée */
   const plKey = () => { const o = state.pl; return [o.kind, o.kind === 'old' ? 0 : o.year, o.kind === 'artist' ? Core.keyOf(state.d.artists[o.a] || '') : ''].join('|'); };
@@ -3708,8 +3988,9 @@ if (typeof module !== 'undefined') module.exports = Core;
         const list = filt().ignore, name = list[+t.dataset.unignore];
         if (changeFilter(() => store.set('ignorer', list.filter(n => n !== name)), `${name} compte à nouveau.`)) render();
       }
-      else if (t.dataset.tab) { state.tab = t.dataset.tab; render(); window.scrollTo(0, 0); }
-      else if (t.id === 'gear') { state.tab = state.tab === 'reglages' ? 'resume' : 'reglages'; render(); window.scrollTo(0, 0); }
+      else if (t.dataset.cmp) openCompare(+t.dataset.cmp);
+      else if (t.dataset.tab) { const ch = state.tab !== t.dataset.tab; state.tab = t.dataset.tab; render(); window.scrollTo(0, 0); if (ch) enter($('#v-' + state.tab)); }
+      else if (t.id === 'gear') { state.tab = state.tab === 'reglages' ? 'resume' : 'reglages'; render(); window.scrollTo(0, 0); enter($('#v-' + state.tab)); }
       else if (t.dataset.year !== undefined) { state.year = +t.dataset.year; render(); }
       else if (t.dataset.kind) { state.topKind = t.dataset.kind; render(); }
       else if (t.dataset.metric) { state.topMetric = t.dataset.metric; render(); }
@@ -3767,6 +4048,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       changeFilter(() => store.set('choisis', on), on ? 'Seuls les titres lancés par toi comptent maintenant.' : 'Toutes les écoutes comptent à nouveau.');
       render();
     }
+    if (e.target.id === 'cmpA' || e.target.id === 'cmpB') { state.cmp[e.target.id === 'cmpA' ? 'a' : 'b'] = +e.target.value; renderCompare(); }
     if (e.target.id === 'theme') { store.set('theme', e.target.value); applyTheme(); }
     if (e.target.id === 'plYear') { state.pl.year = +e.target.value; renderPlaylist(); }
     if (e.target.id === 'spArt') { store.set('spArt', e.target.value === '1'); ART.stop = false; toast(e.target.value === '1' ? 'Les pochettes s’affichent à nouveau.' : 'Pochettes masquées.'); }
