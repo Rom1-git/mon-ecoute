@@ -533,7 +533,7 @@ section.view.enter{animation:fadeIn .2s ease}
       <input id="fileInput" type="file" multiple hidden>
       <label class="btn ghost" for="folderInput" id="folderBtn">Choisir un dossier</label>
       <input id="folderInput" type="file" webkitdirectory multiple hidden>
-      <p>Tu as déjà dézippé ? Ouvre le dossier et sélectionne tous les fichiers Streaming_History_Audio d’un coup : sur téléphone, appui long sur le premier puis touche les autres. Sur ordinateur, tu peux aussi glisser le dossier ici.</p>
+      <p>Tu as déjà dézippé ? Ouvre le dossier et sélectionne tous les fichiers Streaming_History (Audio et Video) d’un coup : sur téléphone, appui long sur le premier puis touche les autres. Sur ordinateur, tu peux aussi glisser le dossier ici.</p>
     </div>
     <div class="progress hidden" id="progress">
       <div class="bar"><i id="progBar"></i></div>
@@ -673,7 +673,8 @@ const Core = (() => {
       pl: new Uint8Array(n), rs: new Uint8Array(n), re: new Uint8Array(n), co: new Uint8Array(n), countries: b.countries.slice(0, 255),
       tName: b.tName, tArtist: Int32Array.from(b.tArtist), tAlbum: Int32Array.from(b.tAlbum), tKind: Uint8Array.from(b.tKind), tUri: b.tUri,
       artists: b.artists, albums: b.albums, alArtist: Int32Array.from(b.alArtist), reasons: b.reasons,
-      meta: { files: b.files, dup: b.dup, ignored: b.ignored, importedAt: Date.now() }
+      // hv 2 : import qui lit aussi les fichiers « Video » et le pays de chaque écoute (les imports plus anciens n'ont pas hv)
+      meta: { files: b.files, dup: b.dup, ignored: b.ignored, importedAt: Date.now(), hv: 2 }
     };
     for (let j = 0; j < n; j++) {
       const o = order[j] * W;
@@ -2086,7 +2087,9 @@ if (typeof module !== 'undefined') module.exports = Core;
     // La playlist reprend la période et le classement affichés (tes choix ou ton top)
     const plBtn = state.topKind === 'podcasts' || !items.length ? '' : `<button class="btn ghost small" data-plopen="top">Créer une playlist</button>`;
     const cls = m === 'picked' ? 'wrapsub' : '';
-    $('#topsList').innerHTML = `<div class="listhead"><p>${what}</p>${plBtn}</div>` + (items.length >= 3
+    const oldImp = state.topKind === 'podcasts' && !(d.meta && d.meta.hv >= 2)
+      ? `<p class="fnote">Les podcasts regardés en vidéo n’étaient pas comptés jusqu’ici. <button class="linkbtn" data-reimport>Réimporte ton .zip</button> pour les ajouter.</p>` : '';
+    $('#topsList').innerHTML = oldImp + `<div class="listhead"><p>${what}</p>${plBtn}</div>` + (items.length >= 3
       ? podium(items, m, state.topKind) + (items.length > 3 ? rankList(items.slice(3), m, cls, { start: 3, max: items[0].v }) : '')
       : rankList(items, m, cls));
   }
@@ -2237,7 +2240,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
       </div></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.14.</p>`;
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.15.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -4239,7 +4242,8 @@ if (typeof module !== 'undefined') module.exports = Core;
   function progress(p, txt, u = IMP) { if (!$(u.box)) return; $(u.box).classList.remove('hidden'); $(u.bar).style.width = (p * 100).toFixed(0) + '%'; $(u.text).textContent = txt; }
   function fail(msg, u = IMP) { if (!$(u.err)) return; $(u.box).classList.add('hidden'); const e = $(u.err); e.classList.remove('ok'); e.textContent = msg; e.classList.remove('hidden'); }
 
-  const AUDIO_RE = /Streaming_History_Audio[^/]*\.json$/i, BASIC_RE = /StreamingHistory\d|StreamingHistory_music/i;
+  // Les podcasts vidéo (et les clips) sont dans les fichiers « Video » : même format, écoutes distinctes de celles des fichiers « Audio »
+  const HIST_RE = /Streaming_History_(Audio|Video)[^/]*\.json$/i, BASIC_RE = /StreamingHistory\d|StreamingHistory_music/i;
   // Sur Android, les fichiers choisis arrivent parfois sans extension ni type : on regarde leur contenu.
   async function sniff(f) {
     try {
@@ -4269,18 +4273,17 @@ if (typeof module !== 'undefined') module.exports = Core;
         try { zip = await JSZip.loadAsync(f); } catch { throw new Error('Ce fichier .zip est illisible ou incomplet. Retélécharge-le depuis le mail de Spotify.'); }
         zip.forEach((path, entry) => {
           if (entry.dir) return;
-          if (AUDIO_RE.test(path)) sources.push({ name: path, read: () => entry.async('string') });
+          if (HIST_RE.test(path)) sources.push({ name: path, read: () => entry.async('string') });
           else if (BASIC_RE.test(path)) basicFound = true;
         });
       } else if (kind === 'json') {
         if (BASIC_RE.test(f.name)) { basicFound = true; continue; }
-        if (/Streaming_History_Video/i.test(f.name)) continue;
         sources.push({ name: f.name, read: () => f.text() });
       }
     }
     if (!sources.length) throw new Error(basicFound
       ? 'Ce fichier contient l’historique de base (seulement 1 an, sans détails). Demande plutôt l’« Historique de streaming étendu » sur la page Confidentialité de Spotify.'
-      : 'Aucun historique d’écoute trouvé. Dépose le fichier .zip reçu de Spotify (« my_spotify_data.zip ») ou les fichiers Streaming_History_Audio_….json.' + describe(files));
+      : 'Aucun historique d’écoute trouvé. Dépose le fichier .zip reçu de Spotify (« my_spotify_data.zip ») ou les fichiers Streaming_History_….json.' + describe(files));
     sources.sort((a, b) => a.name.localeCompare(b.name));
     const b = Core.createBuilder();
     for (let i = 0; i < sources.length; i++) {
