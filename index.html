@@ -373,7 +373,7 @@ ol.rank.wrapsub .t small{white-space:normal;overflow:visible;line-height:1.35}
 .fact p{margin:0;color:var(--muted);font-size:15px;line-height:1.4}
 ol.rank .mbars{grid-column:2/4;display:grid;gap:3px;padding-top:2px}
 ol.rank .mbars i{display:block;height:4px;border-radius:4px;min-width:3px}
-ol.rank li[data-gpair],ol.rank li[data-gartist],ol.rank li[data-gperson],ol.rank li[data-plst]{cursor:pointer}
+ol.rank li[data-gpair],ol.rank li[data-gartist],ol.rank li[data-gperson],ol.rank li[data-plst],ol.rank li[data-trip]{cursor:pointer}
 ol.rank li[data-plst]:active{background:var(--accent-soft)}
 .callout{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--accent-soft);color:var(--ink);border-radius:14px;padding:12px 14px;margin:0 0 18px;font-size:15px}
 .callout span{flex:1 1 220px}
@@ -421,6 +421,13 @@ table.vs td.win{font-weight:800}
 .quiz .qfoot{display:flex;justify-content:flex-end;margin-top:14px}
 .quiz .qscore{font-size:clamp(48px,14vw,72px);font-weight:800;letter-spacing:-.03em;line-height:1;font-variant-numeric:tabular-nums}
 .kpis,ol.rank,.chart,.fact,.rate,.settings,.me,.quiz,.how,.empty,.matrix-wrap,table.vs{box-shadow:var(--shadow)}
+
+/* ---------- Ce jour-là ---------- */
+.otdnav{display:flex;align-items:center;gap:6px}
+.otdnav .iconbtn{width:36px;height:36px}
+.otdday{border:0;background:none;font:inherit;font-weight:700;font-size:15px;color:var(--ink);padding:6px 4px;min-width:96px;text-align:center}
+.otdday[title]{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.otdfound{margin:10px 2px 0;font-size:15px;color:var(--muted)}
 
 /* ---------- Année contre année ---------- */
 .cmprow{margin:-12px 0 22px}
@@ -598,7 +605,7 @@ const Core = (() => {
       tMap: new Map(), tName: [], tArtist: [], tAlbum: [], tKind: [], tUri: [], tUriT: [],
       aMap: new Map(), artists: [],
       alMap: new Map(), albums: [], alArtist: [],
-      rMap: new Map(), reasons: [],
+      rMap: new Map(), reasons: [], cMap: new Map(), countries: [],
       files: 0, dup: 0, ignored: 0 };
   }
   function intern(map, arr, key) {
@@ -649,20 +656,21 @@ const Core = (() => {
       const fl = (r.skipped === true ? 1 : 0) | (r.shuffle === true ? 2 : 0) | (r.offline === true ? 4 : 0) | (r.incognito_mode === true ? 8 : 0);
       b.rows.push(t, ms, ti, fl, platCat(r.platform),
         intern(b.rMap, b.reasons, r.reason_start || 'unknown'),
-        intern(b.rMap, b.reasons, r.reason_end || 'unknown'));
+        intern(b.rMap, b.reasons, r.reason_end || 'unknown'),
+        intern(b.cMap, b.countries, /^[A-Z]{2}$/.test(r.conn_country || '') ? r.conn_country : '')); // pays de connexion (« ZZ » = inconnu)
     }
     return true;
   }
 
   function finalize(b) {
-    const W = 7, n = b.rows.length / W, R = b.rows;
+    const W = 8, n = b.rows.length / W, R = b.rows;
     const order = new Uint32Array(n);
     for (let i = 0; i < n; i++) order[i] = i;
     order.sort((x, y) => R[x * W] - R[y * W]);
     const d = {
       v: 2, n,
       ts: new Float64Array(n), ms: new Uint32Array(n), tr: new Int32Array(n), fl: new Uint8Array(n),
-      pl: new Uint8Array(n), rs: new Uint8Array(n), re: new Uint8Array(n),
+      pl: new Uint8Array(n), rs: new Uint8Array(n), re: new Uint8Array(n), co: new Uint8Array(n), countries: b.countries.slice(0, 255),
       tName: b.tName, tArtist: Int32Array.from(b.tArtist), tAlbum: Int32Array.from(b.tAlbum), tKind: Uint8Array.from(b.tKind), tUri: b.tUri,
       artists: b.artists, albums: b.albums, alArtist: Int32Array.from(b.alArtist), reasons: b.reasons,
       meta: { files: b.files, dup: b.dup, ignored: b.ignored, importedAt: Date.now() }
@@ -670,7 +678,7 @@ const Core = (() => {
     for (let j = 0; j < n; j++) {
       const o = order[j] * W;
       d.ts[j] = R[o]; d.ms[j] = R[o + 1]; d.tr[j] = R[o + 2]; d.fl[j] = R[o + 3];
-      d.pl[j] = R[o + 4]; d.rs[j] = R[o + 5]; d.re[j] = R[o + 6];
+      d.pl[j] = R[o + 4]; d.rs[j] = R[o + 5]; d.re[j] = R[o + 6]; d.co[j] = Math.min(254, R[o + 7]);
     }
     return d;
   }
@@ -711,7 +719,7 @@ const Core = (() => {
       keep[k++] = i;
     }
     const pick = (A) => { const B = new A.constructor(k); for (let j = 0; j < k; j++) B[j] = A[keep[j]]; return B; };
-    return { ...d, n: k, ts: pick(d.ts), ms: pick(d.ms), tr: pick(d.tr), fl: pick(d.fl), pl: pick(d.pl), rs: pick(d.rs), re: pick(d.re) };
+    return { ...d, n: k, ts: pick(d.ts), ms: pick(d.ms), tr: pick(d.tr), fl: pick(d.fl), pl: pick(d.pl), rs: pick(d.rs), re: pick(d.re), ...(d.co ? { co: pick(d.co) } : {}) };
   }
 
   // Lecture « choisie » : lancée en touchant le titre (dans une liste, une recherche) ou en revenant dessus avec le
@@ -1332,6 +1340,79 @@ const Core = (() => {
     });
   }
 
+  // Jour local (même calcul que derive) d'un instant
+  const dayKey = ts => Math.floor((ts - new Date(ts).getTimezoneOffset() * 60000) / 864e5);
+
+  // Voyages : suites de jours où la musique vient surtout d'un autre pays que celui où tu écoutes le plus.
+  // Pays de connexion enregistré par Spotify (« ZZ » ou vide = inconnu). Jusqu'à deux jours sans écoute dans un voyage ;
+  // un jour passé surtout « à la maison » le termine. Seules les écoutes hors du pays de la maison comptent.
+  const TRIP_MIN = 30 * 60000;
+  function trips(d, x, ay, thr) {
+    if (!d.co || !d.countries) return null;
+    const C = d.countries, nC = C.length, known = c => !!C[c] && C[c] !== 'ZZ', cMs = new Float64Array(nC);
+    for (let i = 0; i < d.n; i++) if (d.tKind[d.tr[i]] === 0) cMs[d.co[i]] += d.ms[i];
+    let home = -1;
+    for (let c = 0; c < nC; c++) if (known(c) && (home < 0 || cMs[c] > cMs[home])) home = c;
+    if (home < 0) return { home: '', list: [] };
+    const byDay = new Map();
+    for (let i = 0; i < d.n; i++) {
+      const c = d.co[i]; if (!known(c) || d.tKind[d.tr[i]] !== 0) continue;
+      let m = byDay.get(x.day[i]); if (!m) byDay.set(x.day[i], m = new Map());
+      m.set(c, (m.get(c) || 0) + d.ms[i]);
+    }
+    const runs = [], dayTrip = new Map();
+    let cur = null;
+    for (const k of [...byDay.keys()].sort((a, b) => a - b)) {
+      let dc = -1, dv = 0; for (const [c, v] of byDay.get(k)) if (v > dv) { dv = v; dc = c; }
+      if (dc === home) { cur = null; continue; }
+      if (cur && k - cur.end <= 3) { for (let j = cur.end + 1; j <= k; j++) dayTrip.set(j, cur.i); cur.end = k; }
+      else { cur = { i: runs.length, start: k, end: k }; runs.push(cur); dayTrip.set(k, cur.i); }
+    }
+    const T = runs.map(r => ({ start: r.start, end: r.end, ms: 0, plays: 0, first: Infinity, last: -Infinity, cMs: new Map(), tPl: new Map(), tMs: new Map(), aMs: new Map() }));
+    for (let i = 0; i < d.n; i++) {
+      const ti = dayTrip.get(x.day[i]), t = d.tr[i];
+      if (ti === undefined || d.co[i] === home || d.tKind[t] !== 0) continue;
+      const o = T[ti], ms = d.ms[i], a = d.tArtist[t];
+      o.ms += ms; if (d.ts[i] < o.first) o.first = d.ts[i]; if (d.ts[i] > o.last) o.last = d.ts[i];
+      if (known(d.co[i])) o.cMs.set(C[d.co[i]], (o.cMs.get(C[d.co[i]]) || 0) + ms);
+      o.aMs.set(a, (o.aMs.get(a) || 0) + ms); o.tMs.set(t, (o.tMs.get(t) || 0) + ms);
+      if (ms >= thr) { o.plays++; o.tPl.set(t, (o.tPl.get(t) || 0) + 1); }
+    }
+    const list = T.filter(o => o.ms >= TRIP_MIN && o.cMs.size).map(o => {
+      // Artistes découverts pendant le voyage (première écoute de tout l'historique), classés selon ce que tu en as écouté depuis
+      const found = [...o.aMs.keys()].filter(a => ay.first[a] >= o.first && ay.first[a] <= o.last && ay.total[a] >= TRIP_MIN).sort((p, q) => ay.total[q] - ay.total[p]).slice(0, 5);
+      return { start: o.start, end: o.end, first: o.first, last: o.last, y: new Date(o.first).getFullYear(), ms: o.ms, plays: o.plays,
+        countries: [...o.cMs].sort((p, q) => q[1] - p[1]),
+        tracks: [...o.tPl].sort((p, q) => q[1] - p[1] || o.tMs.get(q[0]) - o.tMs.get(p[0])).slice(0, 15).map(([t, c]) => ({ t, c, ms: o.tMs.get(t) })),
+        artists: [...o.aMs].sort((p, q) => q[1] - p[1]).slice(0, 8).map(([a, ms]) => ({ a, ms })), found };
+    }).sort((p, q) => q.start - p.start);
+    return { home: C[home], list };
+  }
+
+  // « Ce jour-là » : ce que tu écoutais à la même date (mois mm de 0 à 11, jour dd) les autres années
+  function onThisDay(d, x, ay, mm, dd, thr) {
+    const keys = new Map();
+    for (const y of x.years) { const u = Date.UTC(y, mm, dd); if (new Date(u).getUTCMonth() === mm) keys.set(Math.floor(u / 864e5), y); }
+    const R = new Map();
+    for (let i = 0; i < d.n; i++) {
+      const y = keys.get(x.day[i]), t = d.tr[i];
+      if (y === undefined || d.tKind[t] !== 0) continue;
+      let r = R.get(y);
+      if (!r) R.set(y, r = { y, day: x.day[i], ms: 0, plays: 0, first: d.ts[i], last: d.ts[i], tPl: new Map(), tMs: new Map(), aMs: new Map() });
+      const ms = d.ms[i], a = d.tArtist[t];
+      r.ms += ms; r.last = d.ts[i];
+      r.aMs.set(a, (r.aMs.get(a) || 0) + ms); r.tMs.set(t, (r.tMs.get(t) || 0) + ms);
+      if (ms >= thr) { r.plays++; r.tPl.set(t, (r.tPl.get(t) || 0) + 1); }
+    }
+    return [...R.values()].filter(r => r.ms >= 2 * 60000 && r.plays).sort((p, q) => q.y - p.y).map(r => ({
+      y: r.y, day: r.day, ms: r.ms, plays: r.plays, first: r.first, last: r.last,
+      tracks: [...r.tPl].sort((p, q) => q[1] - p[1] || r.tMs.get(q[0]) - r.tMs.get(p[0])).slice(0, 5).map(([t, c]) => ({ t, c, ms: r.tMs.get(t) })),
+      artists: [...r.aMs].sort((p, q) => q[1] - p[1]).slice(0, 3).map(([a, ms]) => ({ a, ms })),
+      // Premières écoutes de ce jour-là, d'artistes que tu as beaucoup écoutés ensuite
+      found: [...r.aMs.keys()].filter(a => ay.first[a] < Infinity && dayKey(ay.first[a]) === r.day && ay.total[a] >= 3.6e6).sort((p, q) => ay.total[q] - ay.total[p]).slice(0, 3)
+    }));
+  }
+
   // Deux années face à face : sa = l'année de référence, sb = l'année regardée (résultats de stats() pour chacune).
   // Rangs en temps d'écoute ; « nouveau » = artiste écouté pour la première fois l'année regardée.
   function compareYears(d, ay, sa, sb) {
@@ -1594,7 +1675,7 @@ const Core = (() => {
 
   return { PLAT, platCat, createBuilder, addFile, finalize, derive, stats, top, isHistoryArray, artistYears, discovery, artistProfile, wrapped, itemProfile, maskOf,
     filterData, periodTops, keyDays, milestones, dayOf, playlist, library, savedAlbums, playlistStats, musicAge, nowStats, relTs,
-    buildProfile, isProfile, profilesIn, group, firstBetween, groupTimeline, compareYears, keyOf, ACTIVE_S };
+    buildProfile, isProfile, profilesIn, group, firstBetween, groupTimeline, compareYears, trips, onThisDay, keyOf, ACTIVE_S };
 })();
 if (typeof module !== 'undefined') module.exports = Core;
 </script>
@@ -1652,6 +1733,10 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (!state.cache.has(key)) state.cache.set(key, fn(y));
     return state.cache.get(key);
   };
+  const tripsOf = () => X('trips', () => Core.trips(state.d, state.x, state.ay, state.thr * 1000), 0);
+  const otdOf = (m, dd) => X('otd' + m + '-' + dd, () => Core.onThisDay(state.d, state.x, state.ay, m, dd, state.thr * 1000), 0);
+  let regionFmt = null;
+  const regionName = c => { try { regionFmt = regionFmt || new Intl.DisplayNames(['fr'], { type: 'region' }); return regionFmt.of(c) || c; } catch { return c; } };
   const periodTopsOf = y => X('tops', y => Core.periodTops(state.d, state.x, y, state.thr * 1000), y);
   const keyDaysOf = y => X('days', y => Core.keyDays(state.d, state.x, state.ay, y, state.thr * 1000), y);
   const milesOf = y => X('miles', y => Core.milestones(state.d, state.x, y, state.thr * 1000), y);
@@ -1863,6 +1948,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (ys.length) html += `<div class="block"><h3>Revis une année</h3><p class="hint">Ton résumé annuel, écran par écran, et ta carte à partager.</p><div class="ycards">${ys.map(y => { const p = byY.get(y);
         return `<button class="ycard" data-wrapped="${y}" style="--yc:${yc(y)}" aria-label="Résumé ${y}">${p ? art('a' + p.a) : ''}<b>${y}</b><small>${fmtH(s.yrMs.get(y) || 0)}</small>${p ? `<small>${esc(d.artists[p.a])}</small>` : ''}</button>`; }).join('')}</div></div>`;
     }
+    if (!state.year) html += otdHtml();
     html += `<div class="kpis">${kpis.map(k => `<div class="kpi"><strong>${k[0]}</strong><span>${esc(k[1])}</span></div>`).join('')}</div>`;
     const ta = Core.top(s.aMs, 5);
     html += block('Tes 5 artistes', 'En temps d’écoute. Touche un artiste pour voir sa fiche.', rankList(ta.map(i => ({ a: i, t: d.artists[i], sub: NF.format(s.aPl[i]) + ' écoutes', v: s.aMs[i] })), 'time'));
@@ -1897,6 +1983,23 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (s.pod.ms >= 3.6e6) html += block('Tes podcasts', `${fmtH(s.pod.ms)} d’écoute, ${pl(s.pod.eps, 'épisode', 'épisodes')} de ${pl(s.pod.shows.length, 'émission', 'émissions')}.`,
       rankList(s.pod.shows.slice(0, 5).map(o => ({ t: d.artists[o.a], sub: pl(o.eps, 'épisode', 'épisodes'), v: o.ms })), 'time'));
     $('#v-resume').innerHTML = html;
+  }
+
+  // « Ce jour-là » : la même date les autres années ; les flèches changent de jour
+  function otdHtml() {
+    const d = state.d, dt = new Date(); dt.setDate(dt.getDate() + (state.otd || 0));
+    const L = otdOf(dt.getMonth(), dt.getDate()), label = er(new Intl.DateTimeFormat('fr-BE', { day: 'numeric', month: 'long' }).format(dt));
+    const nav = `<div class="otdnav" role="group" aria-label="Choisir le jour"><button class="iconbtn" data-otd="-1" aria-label="Jour précédent"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>`
+      + `<button class="otdday" data-otd="0"${state.otd ? ' title="Revenir à aujourd’hui"' : ''}>${state.otd ? label : 'Aujourd’hui'}</button>`
+      + `<button class="iconbtn" data-otd="1" aria-label="Jour suivant"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>`;
+    let inner;
+    if (!L.length) inner = `<p class="empty">Rien d’écouté un ${label} dans ton historique.</p>`;
+    else {
+      inner = rankList(L.map(r => { const t0 = r.tracks[0]; return { n: String(r.y), tk: t0.t, t: d.tName[t0.t], sub: d.artists[d.tArtist[t0.t]] + (t0.c >= 2 ? ` · ${t0.c} fois` : ''), v: r.ms }; }), 'time', 'lab wrapsub');
+      const fd = L.flatMap(r => r.found.map(a => `${linkBtn('artist', a, d.artists[a])} (${r.y})`));
+      if (fd.length) inner += `<p class="otdfound">Ce jour-là, tu écoutais pour la première fois ${fd.length > 1 ? fd.slice(0, -1).join(', ') + ' et ' + fd[fd.length - 1] : fd[0]}.</p>`;
+    }
+    return `<div class="block otd"><div class="hhead"><h3>Ce jour-là</h3>${nav}</div><p class="hint">Ce que tu écoutais un ${label}, les autres années : ton titre du jour et, à droite, ton temps d’écoute.</p>${inner}</div>`;
   }
 
   // Jusqu'à trois noms d'artistes cliquables, puis « et N autres »
@@ -1988,6 +2091,25 @@ if (typeof module !== 'undefined') module.exports = Core;
       : rankList(items, m, cls));
   }
 
+  // « du 7 au 22 juillet », « du 30 octobre au 1er novembre », « le 18 août » (jours locaux de l'historique)
+  const tripDates = o => {
+    const f = k => er(new Intl.DateTimeFormat('fr-BE', { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(k * 864e5)));
+    if (o.start === o.end) return 'le ' + f(o.start);
+    const a = new Date(o.start * 864e5), b = new Date(o.end * 864e5);
+    return a.getUTCMonth() === b.getUTCMonth() ? `du ${a.getUTCDate() === 1 ? '1er' : a.getUTCDate()} au ${f(o.end)}` : `du ${f(o.start)} au ${f(o.end)}`;
+  };
+  const tripPlaces = o => o.countries.map(([c]) => regionName(c)).join(', ');
+  function tripsHtml() {
+    const T = tripsOf(), head = 'Tes voyages en musique';
+    if (!T) return block(head, '', `<p class="empty">Réimporte ton .zip pour voir tes voyages : la page lit maintenant le pays de chaque écoute. <button class="linkbtn" data-reimport>Réimporter</button></p>`);
+    if (!T.home) return '';
+    const list = T.list.filter(o => !state.year || o.y === state.year);
+    const hint = `D’après le pays de connexion enregistré par Spotify, hors ${esc(regionName(T.home))} (un VPN peut le fausser). Touche un voyage pour sa bande-son.`;
+    if (!list.length) return block(head, hint, `<p class="empty">Aucun voyage repéré ${state.year ? 'en ' + state.year : 'dans ton historique'}.</p>`);
+    return block(head, hint, rankList(list.map(o => ({ attr: `data-trip="${T.list.indexOf(o)}"`, n: String(o.y), t: tripPlaces(o),
+      sub: `${tripDates(o)} · « ${state.d.tName[o.tracks[0].t]} »`, v: o.ms })), 'time', 'lab wrapsub'));
+  }
+
   function renderHabitudes() {
     const s = S(), d = state.d;
     if (!s.all) { $('#v-habitudes').innerHTML = filterNote() + `<p class="empty">Aucune écoute de musique sur cette période.</p>`; return; }
@@ -2052,6 +2174,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     for (let i = 0; i < d.tName.length; i++) if (s.tAll[i] >= minPlays && d.tKind[i] === 0) sk.push(i);
     sk.sort((a, b) => s.tSkip[b] / s.tAll[b] - s.tSkip[a] / s.tAll[a] || s.tAll[b] - s.tAll[a]);
     const skItems = sk.slice(0, 10).map(i => ({ tk: i, t: d.tName[i], sub: d.artists[d.tArtist[i]], v: pct(s.tSkip[i], s.tAll[i]), v2: `${s.tSkip[i]} sur ${s.tAll[i]}` }));
+    html += tripsHtml();
     html += block('Les titres que tu passes le plus', `Parmi ceux lancés au moins ${minPlays} fois.`, skItems.length ? rankList(skItems, 'pct') : '<p class="empty">Pas assez d’écoutes sur cette période.</p>');
     $('#v-habitudes').innerHTML = html;
   }
@@ -2114,7 +2237,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
       </div></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.13.</p>`;
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.14.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -2663,6 +2786,21 @@ if (typeof module !== 'undefined') module.exports = Core;
   function openArtist(a) { openSheet('Fiche artiste', () => renderArtist(a)); }
   function openAlbum(al) { openSheet('Fiche album', () => renderAlbum(al)); }
   function openTrack(t) { openSheet('Fiche titre', () => renderTrack(t)); }
+
+  /* ---------- Voyage ---------- */
+  function openTrip(k) { openSheet('Voyage', () => renderTrip(k)); }
+  function renderTrip(k) {
+    const o = tripsOf().list[k], d = state.d, nd = o.end - o.start + 1;
+    let html = `<h2 class="sheet-title" id="sheetTitle">${esc(tripPlaces(o))}</h2><p class="sub">${tripDates(o)} ${o.y}${nd > 1 ? ` · ${pl(nd, 'jour', 'jours')}` : ''}</p>`;
+    html += kpiGrid([[fmtH(o.ms), 'de musique sur place'], [NF.format(o.plays), 'écoutes'], [pl(nd, 'jour', 'jours'), 'de voyage'], [fmtH(o.ms / nd), 'par jour']]);
+    if (o.countries.length > 1) html += block('Les pays', '', rankList(o.countries.map(([c, ms]) => ({ t: regionName(c), v: ms })), 'time'));
+    html += block('La bande-son du voyage', 'Les titres que tu as le plus écoutés sur place. Touche un titre pour sa fiche.',
+      rankList(o.tracks.map(x => ({ tk: x.t, t: d.tName[x.t], sub: d.artists[d.tArtist[x.t]], v: x.c, v2: fmtH(x.ms) })), 'plays'));
+    html += block('Tes artistes du voyage', '', rankList(o.artists.map(x => ({ a: x.a, t: d.artists[x.a], v: x.ms })), 'time'));
+    if (o.found.length) html += block('Découverts pendant le voyage', 'Ta toute première écoute de ces artistes date de ce voyage.',
+      rankList(o.found.map(a => ({ a, t: d.artists[a], sub: `${fmtH(state.ay.total[a])} d’écoute depuis`, v: state.ay.total[a] })), 'time'));
+    $('#sheetBody').innerHTML = html;
+  }
 
   /* ---------- Année contre année ---------- */
   // Année de référence par défaut : l'année d'avant si elle existe, sinon la plus proche
@@ -3690,6 +3828,9 @@ if (typeof module !== 'undefined') module.exports = Core;
     const daysSlide = kl.length >= 2;
     slides.push(`<p class="k">Ton moment</p><h4>Surtout ${MOM[bm]}</h4><p>${pct(w.moment[bm], s.total)} % de ton écoute. Ton jour préféré : le ${DAYS_LONG[bd]}.</p>${w.recDay != null && !daysSlide ? `<p>Record : ${fmtH(w.recMs)} le ${fmtDay(w.recDay)}.</p>` : ''}`);
     if (daysSlide) slides.push(`<p class="k">Tes jours marquants</p><h4>${['', '', 'Deux', 'Trois', 'Quatre'][kl.length]} jours à part</h4><ol class="days">${kl.map((k, n) => `<li><b>${n + 1}</b><span>${esc(k[0])}<small>${esc(k[1])}</small></span><em>${dmFmt.format(new Date(k[2] * 864e5))}</em></li>`).join('')}</ol>`);
+    // Le plus grand voyage de l'année, avec sa bande-son
+    const trip = ((tripsOf() || { list: [] }).list.filter(o => o.y === year).sort((p, q) => q.ms - p.ms))[0];
+    if (trip) { const t0 = trip.tracks[0].t; slides.push({ ph: ao, h: `${photo('t' + t0)}<p class="k">Ton voyage</p><h4>${esc(tripPlaces(trip))}</h4><p>${esc(tripDates(trip))} : ${fmtH(trip.ms)} de musique sur place. La bande-son : « ${esc(d.tName[t0])} » de ${esc(d.artists[d.tArtist[t0]])}.</p>` }); }
     if (!w.firstYear && w.newCount) slides.push({ ph: ao && w.bestNew != null, h: `${w.bestNew != null ? photo('a' + w.bestNew) : ''}<p class="k">Tes découvertes</p>${big(w.newCount)}<h4>nouveaux artistes</h4>${w.bestNew != null ? `<p>Ta plus belle découverte : ${esc(d.artists[w.bestNew])}, avec ${fmtH(state.ay.m[w.bestNew * state.ay.nY + year - state.ay.y0])}.</p>` : ''}` });
     // Avec le compte Spotify : coups de foudre (likés le jour de la première écoute) et âge de la musique
     const L = spOn() && state.lib && state.lib.data;
@@ -3848,7 +3989,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   document.addEventListener('click', async e => {
     const tipEl = e.target.closest('.chart [data-tip]');
     if (tipEl) { tipEl.closest('.chart').querySelector('.tip').textContent = tipEl.dataset.tip; return; }
-    const it = e.target.closest('[data-artist],[data-album],[data-track],[data-gpair],[data-gartist],[data-gperson],[data-plst]');
+    const it = e.target.closest('[data-artist],[data-album],[data-track],[data-gpair],[data-gartist],[data-gperson],[data-plst],[data-trip]');
     if (it) { openItem(it); return; }
     const t = e.target.closest('button');
     if (t) {
@@ -3989,6 +4130,8 @@ if (typeof module !== 'undefined') module.exports = Core;
         if (changeFilter(() => store.set('ignorer', list.filter(n => n !== name)), `${name} compte à nouveau.`)) render();
       }
       else if (t.dataset.cmp) openCompare(+t.dataset.cmp);
+      else if (t.dataset.otd !== undefined) { state.otd = t.dataset.otd === '0' ? 0 : (state.otd || 0) + +t.dataset.otd; renderResume(); }
+      else if (t.dataset.reimport !== undefined) showImport(true);
       else if (t.dataset.tab) { const ch = state.tab !== t.dataset.tab; state.tab = t.dataset.tab; render(); window.scrollTo(0, 0); if (ch) enter($('#v-' + state.tab)); }
       else if (t.id === 'gear') { state.tab = state.tab === 'reglages' ? 'resume' : 'reglages'; render(); window.scrollTo(0, 0); enter($('#v-' + state.tab)); }
       else if (t.dataset.year !== undefined) { state.year = +t.dataset.year; render(); }
@@ -4017,6 +4160,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
   });
   function openItem(el) {
+    if (el.dataset.trip !== undefined) { openTrip(+el.dataset.trip); return; }
     if (el.dataset.plst !== undefined) { const id = el.dataset.plst; openAcc('Playlist', () => renderPlOne(id)); }
     else if (el.dataset.gpair !== undefined) { const [i, j] = el.dataset.gpair.split('-').map(Number); openDuel(i, j); }
     else if (el.dataset.gartist !== undefined) openGroupArtist(el.dataset.gartist);
@@ -4034,7 +4178,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
     if (e.key === 'Escape' && state.overlay) closeOverlay();
     if (e.key === 'Enter' && e.target.id === 'plQ') { const b = document.querySelector('[data-plartist]'); if (b) { e.preventDefault(); b.click(); } }
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('li[data-artist],li[data-album],li[data-track],li[data-gpair],li[data-gartist],li[data-gperson],li[data-plst]')) { e.preventDefault(); openItem(e.target); }
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('li[data-artist],li[data-album],li[data-track],li[data-gpair],li[data-gartist],li[data-gperson],li[data-plst],li[data-trip]')) { e.preventDefault(); openItem(e.target); }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'q') { state.q = e.target.value; renderTopsList(); }
