@@ -1720,9 +1720,9 @@ if (typeof module !== 'undefined') module.exports = Core;
   };
 
   const state = { raw: null, d: null, x: null, ay: null, disc: null, normArtists: null, normAlbums: null, normTracks: null, stack: [], hist: 0, ignorePop: false, year: 0, tab: 'resume', thr: store.get('seuil', 30),
-    topKind: 'artists', topMetric: 'time', q: '', sq: '', cache: new Map(), saved: true, overlay: null, pushed: false, story: null,
+    topKind: 'artists', topMetric: 'time', q: '', cache: new Map(), saved: true, overlay: null, pushed: false, story: null,
     group: { v: 1, people: [] }, gcache: new Map(), gSaved: true, quiz: null,
-    pl: { kind: 'top', year: 0, a: -1, n: 30, aq: '' }, lib: null, spFrom: null, spBusy: false };
+    pl: { kind: 'top', year: 0, a: -1, n: 30, aq: '' }, lib: null, spFrom: null, spBusy: false, sq: '' };
   const S = (y = state.year) => {
     const key = y + '|' + state.thr;
     if (!state.cache.has(key)) state.cache.set(key, Core.stats(state.d, state.x, y, state.thr * 1000));
