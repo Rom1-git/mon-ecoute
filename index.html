@@ -550,7 +550,7 @@ section.view.enter{animation:fadeIn .2s ease}
 <div id="appView" class="hidden">
   <header class="top">
     <div class="wrap">
-      <div class="titlebar"><h2 id="viewTitle">Résumé</h2><div class="right"><span id="periodLabel"></span><button class="iconbtn avatar" id="gear" aria-label="Compte et réglages" aria-pressed="false"></button></div></div>
+      <div class="titlebar"><h2 id="viewTitle">Résumé</h2><div class="right"><span id="periodLabel"></span><button class="iconbtn" id="searchBtn" aria-label="Chercher un artiste, un album ou un titre"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="iconbtn avatar" id="gear" aria-label="Compte et réglages" aria-pressed="false"></button></div></div>
       <div class="years" id="years" role="group" aria-label="Période"></div>
     </div>
   </header>
@@ -1720,7 +1720,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   };
 
   const state = { raw: null, d: null, x: null, ay: null, disc: null, normArtists: null, normAlbums: null, normTracks: null, stack: [], hist: 0, ignorePop: false, year: 0, tab: 'resume', thr: store.get('seuil', 30),
-    topKind: 'artists', topMetric: 'time', q: '', cache: new Map(), saved: true, overlay: null, pushed: false, story: null,
+    topKind: 'artists', topMetric: 'time', q: '', sq: '', cache: new Map(), saved: true, overlay: null, pushed: false, story: null,
     group: { v: 1, people: [] }, gcache: new Map(), gSaved: true, quiz: null,
     pl: { kind: 'top', year: 0, a: -1, n: 30, aq: '' }, lib: null, spFrom: null, spBusy: false };
   const S = (y = state.year) => {
@@ -2043,22 +2043,24 @@ if (typeof module !== 'undefined') module.exports = Core;
       `<div id="topsList"></div>`;
     renderTopsList();
   }
+  // Résultats d'une recherche (artistes, albums, titres), tous les temps confondus. Chaque ligne ouvre la fiche et ses stats.
+  function searchHits(q) {
+    const d = state.d;
+    if (!state.normAlbums) { state.normAlbums = d.albums.map(norm); state.normTracks = d.tName.map(norm); }
+    const all = S(0), find = (names, ok, score) => { const r = []; names.forEach((n, i) => { if (ok(i) && n.includes(q)) r.push(i); }); return r.sort((a, b) => score[b] - score[a]); };
+    const ar = find(state.normArtists, i => state.ay.total[i] > 0, state.ay.total);
+    const alr = find(state.normAlbums, i => all.alMs[i] > 0, all.alMs);
+    const tr = find(state.normTracks, i => d.tKind[i] === 0 && all.tMs[i] > 0, all.tPl);
+    let html = `<p class="hint" style="color:var(--muted);font-size:14px;margin:4px 2px 4px">${ar.length + alr.length + tr.length ? 'Tous les temps confondus.' : 'Aucun résultat.'}</p>`;
+    if (ar.length) html += `<p class="search-group">Artistes (${ar.length})</p>` + rankList(ar.slice(0, 8).map(a => ({ a, t: d.artists[a], v: state.ay.total[a] })), 'time');
+    if (alr.length) html += `<p class="search-group">Albums (${alr.length})</p>` + rankList(alr.slice(0, 8).map(al => ({ al, t: d.albums[al], sub: d.artists[d.alArtist[al]], v: all.alMs[al] })), 'time');
+    if (tr.length) html += `<p class="search-group">Titres (${tr.length})</p>` + rankList(tr.slice(0, 8).map(t => ({ tk: t, t: d.tName[t], sub: d.artists[d.tArtist[t]], v: all.tPl[t], v2: fmtH(all.tMs[t]) })), 'plays');
+    return html;
+  }
   function renderTopsList() {
     const s = S(), d = state.d, m = state.topMetric, q = norm(state.q.trim());
     $('#topsCtl').classList.toggle('hidden', !!q);
-    if (q) {
-      if (!state.normAlbums) { state.normAlbums = d.albums.map(norm); state.normTracks = d.tName.map(norm); }
-      const all = S(0), find = (names, ok, score) => { const r = []; names.forEach((n, i) => { if (ok(i) && n.includes(q)) r.push(i); }); return r.sort((a, b) => score[b] - score[a]); };
-      const ar = find(state.normArtists, i => state.ay.total[i] > 0, state.ay.total);
-      const alr = find(state.normAlbums, i => all.alMs[i] > 0, all.alMs);
-      const tr = find(state.normTracks, i => d.tKind[i] === 0 && all.tMs[i] > 0, all.tPl);
-      let html = `<p class="hint" style="color:var(--muted);font-size:14px;margin:4px 2px 4px">${ar.length + alr.length + tr.length ? 'Tous les temps confondus.' : 'Aucun résultat.'}</p>`;
-      if (ar.length) html += `<p class="search-group">Artistes (${ar.length})</p>` + rankList(ar.slice(0, 8).map(a => ({ a, t: d.artists[a], v: state.ay.total[a] })), 'time');
-      if (alr.length) html += `<p class="search-group">Albums (${alr.length})</p>` + rankList(alr.slice(0, 8).map(al => ({ al, t: d.albums[al], sub: d.artists[d.alArtist[al]], v: all.alMs[al] })), 'time');
-      if (tr.length) html += `<p class="search-group">Titres (${tr.length})</p>` + rankList(tr.slice(0, 8).map(t => ({ tk: t, t: d.tName[t], sub: d.artists[d.tArtist[t]], v: all.tPl[t], v2: fmtH(all.tMs[t]) })), 'plays');
-      $('#topsList').innerHTML = html;
-      return;
-    }
+    if (q) { $('#topsList').innerHTML = searchHits(q); return; }
     let items;
     const ofPl = n => `sur ${pl(n, 'écoute', 'écoutes')}`; // « Choisis par toi » : combien de fois, sur combien d'écoutes
     if (m === 'picked' && state.topKind === 'artists') {
@@ -2240,7 +2242,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
       </div></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.15.</p>`;
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.16.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -2730,6 +2732,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     $('#viewTitle').textContent = TITLES[state.tab];
     $('#periodLabel').classList.toggle('hidden', state.tab === 'reglages');
     $('#gear').classList.toggle('hidden', !state.d);
+    $('#searchBtn').classList.toggle('hidden', !state.d);
     $('nav.tabs').classList.toggle('hidden', !state.d);
     $('#gear').setAttribute('aria-pressed', state.tab === 'reglages');
     renderAvatar(); meFetch();
@@ -2789,6 +2792,22 @@ if (typeof module !== 'undefined') module.exports = Core;
   function openArtist(a) { openSheet('Fiche artiste', () => renderArtist(a)); }
   function openAlbum(al) { openSheet('Fiche album', () => renderAlbum(al)); }
   function openTrack(t) { openSheet('Fiche titre', () => renderTrack(t)); }
+
+  /* ---------- Recherche : la loupe en haut, depuis tous les onglets ---------- */
+  // Toucher un résultat ouvre sa fiche ; le retour revient à la recherche, la saisie gardée.
+  function openSearch() {
+    openSheet('Recherche', renderSearch);
+    // Saisie précédente sélectionnée : on tape directement par-dessus. Dans le geste du toucher, le clavier s'ouvre aussi sur téléphone.
+    const i = $('#sq'); if (i) { i.focus(); i.select(); }
+  }
+  function renderSearch() {
+    $('#sheetBody').innerHTML = `<input class="search" id="sq" type="search" placeholder="Artiste, album ou titre" autocomplete="off" enterkeyhint="search" value="${esc(state.sq)}" aria-label="Chercher un artiste, un album ou un titre"><div id="sqHits"></div>`;
+    renderSearchHits();
+  }
+  function renderSearchHits() {
+    const q = norm(state.sq.trim());
+    $('#sqHits').innerHTML = q ? searchHits(q) : `<p class="empty">Tape le nom d’un artiste, d’un album ou d’un titre : sa fiche montre toutes ses stats.</p>`;
+  }
 
   /* ---------- Voyage ---------- */
   function openTrip(k) { openSheet('Voyage', () => renderTrip(k)); }
@@ -4136,6 +4155,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       else if (t.dataset.otd !== undefined) { state.otd = t.dataset.otd === '0' ? 0 : (state.otd || 0) + +t.dataset.otd; renderResume(); }
       else if (t.dataset.reimport !== undefined) showImport(true);
       else if (t.dataset.tab) { const ch = state.tab !== t.dataset.tab; state.tab = t.dataset.tab; render(); window.scrollTo(0, 0); if (ch) enter($('#v-' + state.tab)); }
+      else if (t.id === 'searchBtn') openSearch();
       else if (t.id === 'gear') { state.tab = state.tab === 'reglages' ? 'resume' : 'reglages'; render(); window.scrollTo(0, 0); enter($('#v-' + state.tab)); }
       else if (t.dataset.year !== undefined) { state.year = +t.dataset.year; render(); }
       else if (t.dataset.kind) { state.topKind = t.dataset.kind; render(); }
@@ -4153,7 +4173,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         clearTimeout(t._tm);
         let gone = true;
         try { await DB.del('data'); } catch { gone = false; }
-        state.raw = null; state.d = null; state.x = null; state.ay = null; state.disc = null; state.cache.clear(); state.year = 0; state.tab = 'resume'; state.q = '';
+        state.raw = null; state.d = null; state.x = null; state.ay = null; state.disc = null; state.cache.clear(); state.year = 0; state.tab = 'resume'; state.q = ''; state.sq = '';
         showImport(false);
         const n = $('#importError');
         n.textContent = gone ? 'Tes données ont été effacées de cet appareil.' : 'Les données mémorisées n’ont pas pu être effacées. Vide les données du site dans les réglages du navigateur.';
@@ -4180,11 +4200,14 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (q && state.story.i === q.idx && q.pick == null && /^[1-4]$/.test(e.key) && +e.key <= q.choices.length) { q.pick = +e.key - 1; renderStory(); }
     }
     if (e.key === 'Escape' && state.overlay) closeOverlay();
+    if (e.key === 'Enter' && e.target.id === 'sq') { const li = document.querySelector('#sqHits [data-artist],#sqHits [data-album],#sqHits [data-track]'); if (li) { e.preventDefault(); e.target.blur(); openItem(li); } }
+    if (e.key === '/' && !state.overlay && state.d && !$('#appView').classList.contains('hidden') && !(e.target.matches && e.target.matches('input,textarea,select'))) { e.preventDefault(); openSearch(); }
     if (e.key === 'Enter' && e.target.id === 'plQ') { const b = document.querySelector('[data-plartist]'); if (b) { e.preventDefault(); b.click(); } }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('li[data-artist],li[data-album],li[data-track],li[data-gpair],li[data-gartist],li[data-gperson],li[data-plst],li[data-trip]')) { e.preventDefault(); openItem(e.target); }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'q') { state.q = e.target.value; renderTopsList(); }
+    if (e.target.id === 'sq') { state.sq = e.target.value; renderSearchHits(); }
     if (e.target.id === 'plQ') { state.pl.aq = e.target.value; renderPlHits(); }
   });
   document.addEventListener('change', e => {
