@@ -8,7 +8,7 @@ Tes années d’écoute Spotify en un coup d’œil : tops par année, une anné
 
 1. Sur [la page Confidentialité de ton compte Spotify](https://www.spotify.com/account/privacy/), demande l’« Historique de streaming étendu ». Spotify l’envoie par mail sous forme de .zip (jusqu’à 30 jours d’attente).
 2. Ouvre la page, dépose le .zip tel quel.
-3. Sur téléphone, ajoute-la à ton écran d’accueil : elle s’ouvre alors comme une appli, même sans connexion.
+3. Sur téléphone, installe-la sur ton écran d’accueil (la carte « Installer l’appli » de la page explique comment) : elle s’ouvre alors comme une appli, même sans connexion. Sur iPhone, fais-le avant d’importer : l’appli installée garde ses données à part de Safari.
 
 ## Comparer entre amis
 
