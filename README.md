@@ -1,6 +1,6 @@
 # Mon historique d’écoute
 
-Tes années d’écoute Spotify en un coup d’œil : tops par année, une année face à une autre, « Ce jour-là » (ce que tu écoutais à la même date les autres années), habitudes, voyages en musique, découvertes, jours marquants, résumé annuel façon « Wrapped » avec une carte à partager en story, playlists, et comparaison entre amis.
+Tes années d’écoute Spotify en un coup d’œil : une recherche pour retrouver les stats de n’importe quel artiste, album ou titre, tops par année, une année face à une autre, « Ce jour-là » (ce que tu écoutais à la même date les autres années), habitudes, voyages en musique, découvertes, jours marquants, résumé annuel façon « Wrapped » avec une carte à partager en story, playlists, et comparaison entre amis.
 
 **Tout est calculé dans ton navigateur.** Ton historique n’est envoyé nulle part : il reste sur ton appareil.
 
@@ -8,7 +8,7 @@ Tes années d’écoute Spotify en un coup d’œil : tops par année, une anné
 
 1. Sur [la page Confidentialité de ton compte Spotify](https://www.spotify.com/account/privacy/), demande l’« Historique de streaming étendu ». Spotify l’envoie par mail sous forme de .zip (jusqu’à 30 jours d’attente).
 2. Ouvre la page, dépose le .zip tel quel.
-3. Sur téléphone, ajoute-la à ton écran d’accueil : elle s’ouvre alors comme une appli, même sans connexion.
+3. Sur téléphone, installe-la sur ton écran d’accueil (la carte « Installer l’appli » de la page explique comment) : elle s’ouvre alors comme une appli, même sans connexion. Sur iPhone, fais-le avant d’importer : l’appli installée garde ses données à part de Safari.
 
 ## Comparer entre amis
 

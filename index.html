@@ -83,6 +83,13 @@ button{cursor:pointer}
 .error.ok{background:var(--accent-soft)}
 .drop p{margin:12px 0 0;color:var(--muted);font-size:14px}
 .privacy{margin-top:18px;font-size:14px;color:var(--muted)}
+/* Carte « Installer l'appli » de l'écran d'accueil */
+.installcard{display:flex;gap:14px;align-items:flex-start;margin-top:20px;padding:16px 18px;border-radius:18px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.installcard img{flex:none;width:48px;height:48px;border-radius:12px}
+.installcard h3{font-size:17px;margin:0 0 4px;font-weight:700}
+.installcard .hint{color:var(--muted);font-size:14px;margin:0}
+.installcard .hint+.hint{margin-top:8px;color:var(--ink)}
+.installcard .actions{margin-top:12px}
 .progress{margin-top:20px}
 .bar{height:8px;border-radius:8px;background:var(--line);overflow:hidden}
 .bar>i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
@@ -540,6 +547,7 @@ section.view.enter{animation:fadeIn .2s ease}
       <p id="progText">Lecture…</p>
     </div>
     <div class="error hidden" id="importError"></div>
+    <div class="installcard hidden" id="installHere"></div>
     <p class="privacy">Tes données ne quittent jamais ton appareil : tout est calculé dans ton navigateur.</p>
     <p class="privacy"><button class="btn ghost" id="openGroup">Comparer les écoutes de plusieurs personnes</button></p>
     <p class="privacy hidden" id="backLink"><button class="btn ghost" id="cancelImport">Revenir à mes stats</button></p>
@@ -550,7 +558,7 @@ section.view.enter{animation:fadeIn .2s ease}
 <div id="appView" class="hidden">
   <header class="top">
     <div class="wrap">
-      <div class="titlebar"><h2 id="viewTitle">Résumé</h2><div class="right"><span id="periodLabel"></span><button class="iconbtn avatar" id="gear" aria-label="Compte et réglages" aria-pressed="false"></button></div></div>
+      <div class="titlebar"><h2 id="viewTitle">Résumé</h2><div class="right"><span id="periodLabel"></span><button class="iconbtn" id="searchBtn" aria-label="Chercher un artiste, un album ou un titre"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button><button class="iconbtn avatar" id="gear" aria-label="Compte et réglages" aria-pressed="false"></button></div></div>
       <div class="years" id="years" role="group" aria-label="Période"></div>
     </div>
   </header>
@@ -1688,7 +1696,10 @@ if (typeof module !== 'undefined') module.exports = Core;
   const NF = new Intl.NumberFormat('fr-BE');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const H = ms => ms / 3.6e6;
-  const fmtH = ms => { const h = H(ms); return h >= 100 ? NF.format(Math.round(h)) + ' h' : h >= 1 ? NF.format(Math.round(h * 10) / 10) + ' h' : NF.format(Math.round(ms / 60000)) + ' min'; };
+  // Durées : en heures (par défaut, les petites en minutes) ou tout en minutes, au choix dans les réglages
+  const fmtH = ms => { const h = H(ms); return state.unit !== 'min' && h >= 100 ? NF.format(Math.round(h)) + ' h' : state.unit !== 'min' && h >= 1 ? NF.format(Math.round(h * 10) / 10) + ' h' : NF.format(Math.round(ms / 60000)) + ' min'; };
+  // Grand total des résumés : nombre et unité en toutes lettres (« 1 234 heures » ou « 74 040 minutes »)
+  const bigDur = ms => state.unit === 'min' ? [Math.round(ms / 60000), 'minutes'] : [Math.round(H(ms)), 'heures'];
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const P = r => Math.round(r * 100);
   const dayFmt = new Intl.DateTimeFormat('fr-BE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1719,10 +1730,10 @@ if (typeof module !== 'undefined') module.exports = Core;
     del(k) { return this.run('readwrite', s => s.delete(k)); }
   };
 
-  const state = { raw: null, d: null, x: null, ay: null, disc: null, normArtists: null, normAlbums: null, normTracks: null, stack: [], hist: 0, ignorePop: false, year: 0, tab: 'resume', thr: store.get('seuil', 30),
+  const state = { raw: null, d: null, x: null, ay: null, disc: null, normArtists: null, normAlbums: null, normTracks: null, stack: [], hist: 0, ignorePop: false, year: 0, tab: 'resume', thr: store.get('seuil', 30), unit: store.get('unite', 'h'),
     topKind: 'artists', topMetric: 'time', q: '', cache: new Map(), saved: true, overlay: null, pushed: false, story: null,
     group: { v: 1, people: [] }, gcache: new Map(), gSaved: true, quiz: null,
-    pl: { kind: 'top', year: 0, a: -1, n: 30, aq: '' }, lib: null, spFrom: null, spBusy: false };
+    pl: { kind: 'top', year: 0, a: -1, n: 30, aq: '' }, lib: null, spFrom: null, spBusy: false, sq: '' };
   const S = (y = state.year) => {
     const key = y + '|' + state.thr;
     if (!state.cache.has(key)) state.cache.set(key, Core.stats(state.d, state.x, y, state.thr * 1000));
@@ -2019,7 +2030,12 @@ if (typeof module !== 'undefined') module.exports = Core;
     // Le prochain palier n'a de sens que si la période est encore en cours
     const open = !y || y === state.x.years[state.x.years.length - 1];
     const nx = (c, cur, unit = '') => open && mi.next[c] ? ` Prochain palier : ${NF.format(mi.next[c])}${unit} (encore ${NF.format(Math.max(1, Math.ceil(mi.next[c] - cur)))}${unit}).` : '';
-    if (mi.hit.h) f.push(['Temps d’écoute', `${NF.format(mi.hit.h.v)} h`, `Atteintes le ${fmtTs(mi.hit.h.ts)}, pendant ${it(mi.hit.h)}.` + nx('h', H(mi.now.h), ' h')]);
+    // Paliers comptés en heures ; en minutes si c'est l'unité choisie (60 par heure)
+    if (mi.hit.h) {
+      const k = state.unit === 'min' ? 60 : 1, u = k > 1 ? ' min' : ' h';
+      const nxH = open && mi.next.h ? ` Prochain palier : ${NF.format(mi.next.h * k)}${u} (encore ${NF.format(Math.max(1, Math.ceil((mi.next.h - H(mi.now.h)) * k)))}${u}).` : '';
+      f.push(['Temps d’écoute', `${NF.format(mi.hit.h.v * k)}${u}`, `Atteintes le ${fmtTs(mi.hit.h.ts)}, pendant ${it(mi.hit.h)}.` + nxH]);
+    }
     if (mi.hit.p) f.push(['Écoutes', `${NF.format(mi.hit.p.v)}ᵉ écoute`, `Le ${fmtTs(mi.hit.p.ts)} : ${it(mi.hit.p)}.` + nx('p', mi.now.p)]);
     if (mi.hit.a) { const a = d.tArtist[mi.hit.a.t]; f.push(['Artistes', `${NF.format(mi.hit.a.v)}ᵉ artiste`, `${linkBtn('artist', a, d.artists[a])}, le ${fmtTs(mi.hit.a.ts)}.` + nx('a', mi.now.a)]); }
     if (mi.hit.t) f.push(['Titres différents', `${NF.format(mi.hit.t.v)}ᵉ titre`, `${it(mi.hit.t)}, le ${fmtTs(mi.hit.t.ts)}.` + nx('t', mi.now.t)]);
@@ -2043,22 +2059,24 @@ if (typeof module !== 'undefined') module.exports = Core;
       `<div id="topsList"></div>`;
     renderTopsList();
   }
+  // Résultats d'une recherche (artistes, albums, titres), tous les temps confondus. Chaque ligne ouvre la fiche et ses stats.
+  function searchHits(q) {
+    const d = state.d;
+    if (!state.normAlbums) { state.normAlbums = d.albums.map(norm); state.normTracks = d.tName.map(norm); }
+    const all = S(0), find = (names, ok, score) => { const r = []; names.forEach((n, i) => { if (ok(i) && n.includes(q)) r.push(i); }); return r.sort((a, b) => score[b] - score[a]); };
+    const ar = find(state.normArtists, i => state.ay.total[i] > 0, state.ay.total);
+    const alr = find(state.normAlbums, i => all.alMs[i] > 0, all.alMs);
+    const tr = find(state.normTracks, i => d.tKind[i] === 0 && all.tMs[i] > 0, all.tPl);
+    let html = `<p class="hint" style="color:var(--muted);font-size:14px;margin:4px 2px 4px">${ar.length + alr.length + tr.length ? 'Tous les temps confondus.' : 'Aucun résultat.'}</p>`;
+    if (ar.length) html += `<p class="search-group">Artistes (${ar.length})</p>` + rankList(ar.slice(0, 8).map(a => ({ a, t: d.artists[a], v: state.ay.total[a] })), 'time');
+    if (alr.length) html += `<p class="search-group">Albums (${alr.length})</p>` + rankList(alr.slice(0, 8).map(al => ({ al, t: d.albums[al], sub: d.artists[d.alArtist[al]], v: all.alMs[al] })), 'time');
+    if (tr.length) html += `<p class="search-group">Titres (${tr.length})</p>` + rankList(tr.slice(0, 8).map(t => ({ tk: t, t: d.tName[t], sub: d.artists[d.tArtist[t]], v: all.tPl[t], v2: fmtH(all.tMs[t]) })), 'plays');
+    return html;
+  }
   function renderTopsList() {
     const s = S(), d = state.d, m = state.topMetric, q = norm(state.q.trim());
     $('#topsCtl').classList.toggle('hidden', !!q);
-    if (q) {
-      if (!state.normAlbums) { state.normAlbums = d.albums.map(norm); state.normTracks = d.tName.map(norm); }
-      const all = S(0), find = (names, ok, score) => { const r = []; names.forEach((n, i) => { if (ok(i) && n.includes(q)) r.push(i); }); return r.sort((a, b) => score[b] - score[a]); };
-      const ar = find(state.normArtists, i => state.ay.total[i] > 0, state.ay.total);
-      const alr = find(state.normAlbums, i => all.alMs[i] > 0, all.alMs);
-      const tr = find(state.normTracks, i => d.tKind[i] === 0 && all.tMs[i] > 0, all.tPl);
-      let html = `<p class="hint" style="color:var(--muted);font-size:14px;margin:4px 2px 4px">${ar.length + alr.length + tr.length ? 'Tous les temps confondus.' : 'Aucun résultat.'}</p>`;
-      if (ar.length) html += `<p class="search-group">Artistes (${ar.length})</p>` + rankList(ar.slice(0, 8).map(a => ({ a, t: d.artists[a], v: state.ay.total[a] })), 'time');
-      if (alr.length) html += `<p class="search-group">Albums (${alr.length})</p>` + rankList(alr.slice(0, 8).map(al => ({ al, t: d.albums[al], sub: d.artists[d.alArtist[al]], v: all.alMs[al] })), 'time');
-      if (tr.length) html += `<p class="search-group">Titres (${tr.length})</p>` + rankList(tr.slice(0, 8).map(t => ({ tk: t, t: d.tName[t], sub: d.artists[d.tArtist[t]], v: all.tPl[t], v2: fmtH(all.tMs[t]) })), 'plays');
-      $('#topsList').innerHTML = html;
-      return;
-    }
+    if (q) { $('#topsList').innerHTML = searchHits(q); return; }
     let items;
     const ofPl = n => `sur ${pl(n, 'écoute', 'écoutes')}`; // « Choisis par toi » : combien de fois, sur combien d'écoutes
     if (m === 'picked' && state.topKind === 'artists') {
@@ -2221,6 +2239,8 @@ if (typeof module !== 'undefined') module.exports = Core;
           <select id="chosen"><option value="0" ${f.chosen ? '' : 'selected'}>Non</option><option value="1" ${f.chosen ? 'selected' : ''}>Oui</option></select></div>
         <div class="row"><label for="theme">Apparence</label>
           <select id="theme">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<option value="${k}" ${k === store.get('theme', 'auto') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="row"><label for="unit">Durées en<small>Partout dans tes stats, le résumé annuel et la carte à partager.</small></label>
+          <select id="unit">${[['h', 'Heures'], ['min', 'Minutes']].map(([k, l]) => `<option value="${k}" ${k === state.unit ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       </div></div>
       <div class="block"><h3>Artistes ignorés</h3>
       ${f.ignore.length
@@ -2240,7 +2260,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
       </div></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.15.</p>`;
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.16.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -2701,7 +2721,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (on.length < 2) return;
     const name = q => esc(q.name), per = state.year ? `en ${state.year}` : 'depuis le début';
     const slides = [];
-    slides.push(`<p class="k">Votre groupe ${per}</p><div class="big">${NF.format(Math.round(g.total / 3600))}</div><h4>heures de musique à ${on.length}</h4><p>Soit ${NF.format(Math.round(g.total / 86400))} jours sans pause, entre ${on.map(name).join(', ').replace(/, ([^,]*)$/, ' et $1')}.</p>`);
+    const [gn, gu] = bigDur(g.total * 1000);
+    slides.push(`<p class="k">Votre groupe ${per}</p><div class="big">${NF.format(gn)}</div><h4>${gu} de musique à ${on.length}</h4><p>Soit ${NF.format(Math.round(g.total / 86400))} jours sans pause, entre ${on.map(name).join(', ').replace(/, ([^,]*)$/, ' et $1')}.</p>`);
     const byT = on.slice().sort((a, b) => b.total - a.total);
     slides.push(`<p class="k">Record d’écoute</p><h4>${name(byT[0])}</h4><p>${fmtS(byT[0].total)} de musique.</p><ol>${byT.map((q, k) => `<li><b>${k + 1}</b><span>${name(q)}</span><em>${fmtS(q.total)}</em></li>`).join('')}</ol>`);
     if (g.common.length) { const c = g.common[0]; slides.push(`<p class="k">L’artiste qui vous rassemble</p><h4>${esc(c.e.name)}</h4><ol>${g.act.map(i => g.Q[i]).sort((a, b) => c.e.v[b.i] - c.e.v[a.i]).map((q, k) => `<li><b>${k + 1}</b><span>${name(q)}</span><em>${fmtS(c.e.v[q.i])}</em></li>`).join('')}</ol>`); }
@@ -2730,6 +2751,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     $('#viewTitle').textContent = TITLES[state.tab];
     $('#periodLabel').classList.toggle('hidden', state.tab === 'reglages');
     $('#gear').classList.toggle('hidden', !state.d);
+    $('#searchBtn').classList.toggle('hidden', !state.d);
     $('nav.tabs').classList.toggle('hidden', !state.d);
     $('#gear').setAttribute('aria-pressed', state.tab === 'reglages');
     renderAvatar(); meFetch();
@@ -2789,6 +2811,22 @@ if (typeof module !== 'undefined') module.exports = Core;
   function openArtist(a) { openSheet('Fiche artiste', () => renderArtist(a)); }
   function openAlbum(al) { openSheet('Fiche album', () => renderAlbum(al)); }
   function openTrack(t) { openSheet('Fiche titre', () => renderTrack(t)); }
+
+  /* ---------- Recherche : la loupe en haut, depuis tous les onglets ---------- */
+  // Toucher un résultat ouvre sa fiche ; le retour revient à la recherche, la saisie gardée.
+  function openSearch() {
+    openSheet('Recherche', renderSearch);
+    // Saisie précédente sélectionnée : on tape directement par-dessus. Dans le geste du toucher, le clavier s'ouvre aussi sur téléphone.
+    const i = $('#sq'); if (i) { i.focus(); i.select(); }
+  }
+  function renderSearch() {
+    $('#sheetBody').innerHTML = `<input class="search" id="sq" type="search" placeholder="Artiste, album ou titre" autocomplete="off" enterkeyhint="search" value="${esc(state.sq)}" aria-label="Chercher un artiste, un album ou un titre"><div id="sqHits"></div>`;
+    renderSearchHits();
+  }
+  function renderSearchHits() {
+    const q = norm(state.sq.trim());
+    $('#sqHits').innerHTML = q ? searchHits(q) : `<p class="empty">Tape le nom d’un artiste, d’un album ou d’un titre : sa fiche montre toutes ses stats.</p>`;
+  }
 
   /* ---------- Voyage ---------- */
   function openTrip(k) { openSheet('Voyage', () => renderTrip(k)); }
@@ -3751,17 +3789,35 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   /* ---------- Appli installable (PWA) ---------- */
   // Une fois en ligne (https), la page s'installe comme une appli et marche hors ligne grâce à sw.js.
+  // Proposée à deux endroits : une carte sur l'écran d'accueil (avant l'import, pensée pour le téléphone) et Réglages.
   let installEvt = null;
   const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
-  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (state.tab === 'reglages' && state.d && !$('#appView').classList.contains('hidden')) render(); });
-  window.addEventListener('appinstalled', () => { installEvt = null; toast('Appli installée : tu la retrouves sur ton écran d’accueil.'); });
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; installRefresh(); });
+  window.addEventListener('appinstalled', () => { installEvt = null; installRefresh(); toast('Appli installée : tu la retrouves sur ton écran d’accueil.'); });
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
-  function installBlock() {
+  const INSTALL_LEAD = 'Une icône sur ton écran d’accueil, et tes stats s’ouvrent même sans connexion.';
+  // where : 'import' (écran d'accueil, rien d'importé encore) ou 'reglages'. Chaîne vide : rien à proposer.
+  function installHow(where) {
     if (standalone() || !/^https?:$/.test(location.protocol)) return '';
-    const how = installEvt ? `<div class="actions"><button class="btn ghost" id="install">Installer sur cet appareil</button></div>`
-      : isIOS ? `<p class="hint">Dans Safari, touche le bouton Partager puis « Sur l’écran d’accueil ». Sur iPhone, c’est aussi ce qui évite que Safari efface tes données après quelques semaines sans visite.</p>`
-      : `<p class="hint">Dans le menu du navigateur, choisis « Installer l’appli » ou « Ajouter à l’écran d’accueil ».</p>`;
-    return `<div class="block"><h3>Installer l’appli</h3><p class="hint">Une icône sur ton écran d’accueil, et tes stats s’ouvrent même sans connexion.</p>${how}</div>`;
+    if (installEvt) return `<div class="actions"><button class="btn ghost" data-install>Installer sur cet appareil</button></div>`;
+    // iPhone et iPad : pas de bouton possible, l'ajout passe par le menu Partager. L'appli installée a sa propre mémoire, à part de Safari.
+    if (isIOS) return `<p class="hint">Touche le bouton Partager du navigateur (dans Safari, il peut se trouver sous « ⋯ »), puis « Sur l’écran d’accueil ». `
+      + (where === 'import' ? 'Fais-le avant d’importer ton historique : sur iPhone, l’appli installée garde ses données à part de Safari, et Safari ne les efface plus après quelques semaines sans visite.</p>'
+        : 'Sur iPhone, l’appli installée garde ses données à part de Safari : il faudra y importer ton historique une fois. En échange, Safari ne les efface plus après quelques semaines sans visite.</p>');
+    // Sur ordinateur, l'écran d'accueil ne montre la carte que si le navigateur offre le bouton
+    if (where === 'import' && !touch) return '';
+    return `<p class="hint">Dans le menu du navigateur (⋮), choisis « Installer l’appli » ou « Ajouter à l’écran d’accueil ».</p>`;
+  }
+  function installBlock() {
+    const how = installHow('reglages');
+    return how && `<div class="block"><h3>Installer l’appli</h3><p class="hint">${INSTALL_LEAD}</p>${how}</div>`;
+  }
+  // Met à jour la carte de l'écran d'accueil, et Réglages s'il est affiché
+  function installRefresh() {
+    const box = $('#installHere'), how = installHow('import');
+    box.innerHTML = how && `<img src="icon-192.png" alt="" width="48" height="48"><div><h3>Installer l’appli</h3><p class="hint">${INSTALL_LEAD}</p>${how}</div>`;
+    box.classList.toggle('hidden', !how);
+    if (state.tab === 'reglages' && state.d && !$('#appView').classList.contains('hidden')) render();
   }
 
   function spAfterLogin(cb) {
@@ -3796,7 +3852,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     const big = (n, suf = '') => `<div class="big"><span data-count="${n}">${NF.format(n)}</span>${suf ? `<small>${suf}</small>` : ''}</div>`;
     let cmp = '';
     if (prev && prev.total > 0) { const dl = Math.round((s.total / prev.total - 1) * 100); cmp = dl >= 0 ? `C’est ${dl} % de plus qu’en ${year - 1}.` : `C’est ${-dl} % de moins qu’en ${year - 1}.`; }
-    slides.push(`<p class="k">Ton année ${year}</p>${big(Math.round(H(s.total)))}<h4>heures de musique</h4><p>Soit ${NF.format(Math.round(H(s.total) / 24))} jours entiers, ${NF.format(s.plays)} écoutes et ${NF.format(s.artists)} artistes. ${cmp}</p>`);
+    slides.push(`<p class="k">Ton année ${year}</p>${big(bigDur(s.total)[0])}<h4>${bigDur(s.total)[1]} de musique</h4><p>Soit ${NF.format(Math.round(H(s.total) / 24))} jours entiers, ${NF.format(s.plays)} écoutes et ${NF.format(s.artists)} artistes. ${cmp}</p>`);
     if (w.topA.length) {
       const a = w.topA[0];
       slides.push({ ph: ao, h: `${photo('a' + a)}<p class="k">Ton artiste de l’année</p><h4>${esc(d.artists[a])}</h4><p>${fmtH(s.aMs[a])} d’écoute et ${NF.format(s.aPl[a])} écoutes, soit ${pct(s.aMs[a], s.total)} % de ton année.</p>` });
@@ -3858,7 +3914,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     slides.push(`<p class="k">Ton profil d’écoute ${year}</p><h4>${tr.k}</h4><p>${tr.t}</p>`);
     // Dernier écran : la carte à partager, dessinée sur l'appareil
     const card = { year, w, s, trait: tr.k, url: '', blob: null, busy: false };
-    slides.push({ h: () => `<div class="story-card">${card.url ? `<img src="${card.url}" alt="Ta carte ${year} : tes heures d’écoute, ton top 5 artistes et ton top 5 titres">` : `<div class="wait">Préparation de ta carte…</div>`}
+    slides.push({ h: () => `<div class="story-card">${card.url ? `<img src="${card.url}" alt="Ta carte ${year} : ton temps d’écoute, ton top 5 artistes et ton top 5 titres">` : `<div class="wait">Préparation de ta carte…</div>`}
         <div class="btnrow">${canShareFiles() ? '<button class="btn" id="cardShare">Partager</button><button class="btn ghost" id="cardSave">Enregistrer</button>' : '<button class="btn" id="cardSave">Enregistrer l’image</button>'}</div>
         <p>Ta carte ${year}, au format story. Touche la croix pour revenir à tes stats.</p></div>`, onShow: () => cardMake(card) });
     state.story = { slides, i: 0, q, card };
@@ -3916,7 +3972,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (!c.blob) return;
       c.url = URL.createObjectURL(c.blob);
       const wt = state.story && state.story.card === c && $('#storySlide .story-card .wait');
-      if (wt) { const im = new Image(); im.src = c.url; im.alt = `Ta carte ${c.year} : tes heures d’écoute, ton top 5 artistes et ton top 5 titres`; wt.replaceWith(im); }
+      if (wt) { const im = new Image(); im.src = c.url; im.alt = `Ta carte ${c.year} : ton temps d’écoute, ton top 5 artistes et ton top 5 titres`; wt.replaceWith(im); }
     } catch (e) {
       console.warn('Carte non dessinée', e);
       const wt = $('#storySlide .story-card .wait'); if (wt) wt.textContent = 'La carte n’a pas pu être dessinée sur cet appareil.';
@@ -3966,10 +4022,13 @@ if (typeof module !== 'undefined') module.exports = Core;
       shown.forEach((l, i) => g.fillText(fit(l, tw), tx, by + 196 + i * 66));
       g.font = font(600, 32); g.globalAlpha = .88; g.fillText(fit(`${fmtH(s.aMs[a0])} d’écoute`, tw), tx, by + 196 + shown.length * 66 + 10); g.globalAlpha = 1;
     }
-    // Les heures, en très grand
-    g.font = font(800, 230); const hrs = NF.format(Math.round(H(s.total)));
+    // Le temps d’écoute, en très grand
+    // Plus de chiffres en minutes : la taille baisse pour tenir dans la largeur
+    const [hn, hu] = bigDur(s.total), hrs = NF.format(hn);
+    let fs = 230; g.font = font(800, fs);
+    while (fs > 120 && g.measureText(hrs).width > maxW) { fs -= 10; g.font = font(800, fs); }
     g.fillText(hrs, X0 - 8, 860, maxW);
-    g.font = font(600, 46); g.fillText('heures de musique', X0, 930, maxW);
+    g.font = font(600, 46); g.fillText(`${hu} de musique`, X0, 930, maxW);
     g.font = font(600, 32); g.globalAlpha = .8; g.fillText(fit(`${NF.format(s.plays)} écoutes · ${NF.format(s.artists)} artistes · ${NF.format(s.tracks)} titres`, maxW), X0, 984); g.globalAlpha = 1;
     // Deux colonnes : top 5 artistes et top 5 titres
     const colW = (maxW - 56) / 2, cols = [[X0, 'TOP ARTISTES', w.topA.map(i => [d.artists[i], fmtH(s.aMs[i])])], [X0 + colW + 56, 'TOP TITRES', w.topT.map(i => [d.tName[i], d.artists[d.tArtist[i]]])]];
@@ -4096,11 +4155,11 @@ if (typeof module !== 'undefined') module.exports = Core;
       else if (t.id === 'spLogout') { spLogout(); render(); toast('Compte Spotify déconnecté de cette page.'); }
       else if (t.id === 'spOwn') { state.spOwn = true; render(); $('#spBlock').scrollIntoView({ block: 'start' }); }
       else if (t.id === 'spShared') { store.del('spCid'); state.spOwn = false; render(); $('#spBlock').scrollIntoView({ block: 'start' }); }
-      else if (t.id === 'install') {
+      else if (t.hasAttribute('data-install')) {
         const ev = installEvt; if (!ev) return;
         installEvt = null;
         try { ev.prompt(); await ev.userChoice; } catch {}
-        render();
+        installRefresh();
       }
       else if (t.dataset.libopen) openAccount();
       else if (t.dataset.acc) {
@@ -4136,6 +4195,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       else if (t.dataset.otd !== undefined) { state.otd = t.dataset.otd === '0' ? 0 : (state.otd || 0) + +t.dataset.otd; renderResume(); }
       else if (t.dataset.reimport !== undefined) showImport(true);
       else if (t.dataset.tab) { const ch = state.tab !== t.dataset.tab; state.tab = t.dataset.tab; render(); window.scrollTo(0, 0); if (ch) enter($('#v-' + state.tab)); }
+      else if (t.id === 'searchBtn') openSearch();
       else if (t.id === 'gear') { state.tab = state.tab === 'reglages' ? 'resume' : 'reglages'; render(); window.scrollTo(0, 0); enter($('#v-' + state.tab)); }
       else if (t.dataset.year !== undefined) { state.year = +t.dataset.year; render(); }
       else if (t.dataset.kind) { state.topKind = t.dataset.kind; render(); }
@@ -4153,7 +4213,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         clearTimeout(t._tm);
         let gone = true;
         try { await DB.del('data'); } catch { gone = false; }
-        state.raw = null; state.d = null; state.x = null; state.ay = null; state.disc = null; state.cache.clear(); state.year = 0; state.tab = 'resume'; state.q = '';
+        state.raw = null; state.d = null; state.x = null; state.ay = null; state.disc = null; state.cache.clear(); state.year = 0; state.tab = 'resume'; state.q = ''; state.sq = '';
         showImport(false);
         const n = $('#importError');
         n.textContent = gone ? 'Tes données ont été effacées de cet appareil.' : 'Les données mémorisées n’ont pas pu être effacées. Vide les données du site dans les réglages du navigateur.';
@@ -4180,11 +4240,14 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (q && state.story.i === q.idx && q.pick == null && /^[1-4]$/.test(e.key) && +e.key <= q.choices.length) { q.pick = +e.key - 1; renderStory(); }
     }
     if (e.key === 'Escape' && state.overlay) closeOverlay();
+    if (e.key === 'Enter' && e.target.id === 'sq') { const li = document.querySelector('#sqHits [data-artist],#sqHits [data-album],#sqHits [data-track]'); if (li) { e.preventDefault(); e.target.blur(); openItem(li); } }
+    if (e.key === '/' && !state.overlay && state.d && !$('#appView').classList.contains('hidden') && !(e.target.matches && e.target.matches('input,textarea,select'))) { e.preventDefault(); openSearch(); }
     if (e.key === 'Enter' && e.target.id === 'plQ') { const b = document.querySelector('[data-plartist]'); if (b) { e.preventDefault(); b.click(); } }
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('li[data-artist],li[data-album],li[data-track],li[data-gpair],li[data-gartist],li[data-gperson],li[data-plst],li[data-trip]')) { e.preventDefault(); openItem(e.target); }
   });
   document.addEventListener('input', e => {
     if (e.target.id === 'q') { state.q = e.target.value; renderTopsList(); }
+    if (e.target.id === 'sq') { state.sq = e.target.value; renderSearchHits(); }
     if (e.target.id === 'plQ') { state.pl.aq = e.target.value; renderPlHits(); }
   });
   document.addEventListener('change', e => {
@@ -4197,6 +4260,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
     if (e.target.id === 'cmpA' || e.target.id === 'cmpB') { state.cmp[e.target.id === 'cmpA' ? 'a' : 'b'] = +e.target.value; renderCompare(); }
     if (e.target.id === 'theme') { store.set('theme', e.target.value); applyTheme(); }
+    if (e.target.id === 'unit') { state.unit = e.target.value; store.set('unite', state.unit); toast(state.unit === 'min' ? 'Durées affichées en minutes.' : 'Durées affichées en heures.'); }
     if (e.target.id === 'plYear') { state.pl.year = +e.target.value; renderPlaylist(); }
     if (e.target.id === 'spArt') { store.set('spArt', e.target.value === '1'); ART.stop = false; toast(e.target.value === '1' ? 'Les pochettes s’affichent à nouveau.' : 'Pochettes masquées.'); }
   });
@@ -4209,6 +4273,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const touch = window.matchMedia && matchMedia('(pointer: coarse)').matches;
   if (isIOS || touch || !('webkitdirectory' in folderInput)) $('#folderBtn').classList.add('hidden');
+  installRefresh();
   ['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
   ['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
   async function readEntry(entry, out) {
