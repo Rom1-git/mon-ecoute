@@ -4235,6 +4235,8 @@ if (typeof module !== 'undefined') module.exports = Core;
   document.addEventListener('keydown', e => {
     if (state.story) {
       if (e.key === 'ArrowRight') stepStory(1); if (e.key === 'ArrowLeft') stepStory(-1);
+      // La flèche → sur la dernière diapo vient de fermer l'histoire : plus rien à faire
+      if (!state.story) return;
       // Quiz de l'histoire : touches 1 à 4
       const q = state.story.q;
       if (q && state.story.i === q.idx && q.pick == null && /^[1-4]$/.test(e.key) && +e.key <= q.choices.length) { q.pick = +e.key - 1; renderStory(); }
