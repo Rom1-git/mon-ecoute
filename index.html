@@ -1688,7 +1688,10 @@ if (typeof module !== 'undefined') module.exports = Core;
   const NF = new Intl.NumberFormat('fr-BE');
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const H = ms => ms / 3.6e6;
-  const fmtH = ms => { const h = H(ms); return h >= 100 ? NF.format(Math.round(h)) + ' h' : h >= 1 ? NF.format(Math.round(h * 10) / 10) + ' h' : NF.format(Math.round(ms / 60000)) + ' min'; };
+  // Durées : en heures (par défaut, les petites en minutes) ou tout en minutes, au choix dans les réglages
+  const fmtH = ms => { const h = H(ms); return state.unit !== 'min' && h >= 100 ? NF.format(Math.round(h)) + ' h' : state.unit !== 'min' && h >= 1 ? NF.format(Math.round(h * 10) / 10) + ' h' : NF.format(Math.round(ms / 60000)) + ' min'; };
+  // Grand total des résumés : nombre et unité en toutes lettres (« 1 234 heures » ou « 74 040 minutes »)
+  const bigDur = ms => state.unit === 'min' ? [Math.round(ms / 60000), 'minutes'] : [Math.round(H(ms)), 'heures'];
   const pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const P = r => Math.round(r * 100);
   const dayFmt = new Intl.DateTimeFormat('fr-BE', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -1719,7 +1722,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     del(k) { return this.run('readwrite', s => s.delete(k)); }
   };
 
-  const state = { raw: null, d: null, x: null, ay: null, disc: null, normArtists: null, normAlbums: null, normTracks: null, stack: [], hist: 0, ignorePop: false, year: 0, tab: 'resume', thr: store.get('seuil', 30),
+  const state = { raw: null, d: null, x: null, ay: null, disc: null, normArtists: null, normAlbums: null, normTracks: null, stack: [], hist: 0, ignorePop: false, year: 0, tab: 'resume', thr: store.get('seuil', 30), unit: store.get('unite', 'h'),
     topKind: 'artists', topMetric: 'time', q: '', cache: new Map(), saved: true, overlay: null, pushed: false, story: null,
     group: { v: 1, people: [] }, gcache: new Map(), gSaved: true, quiz: null,
     pl: { kind: 'top', year: 0, a: -1, n: 30, aq: '' }, lib: null, spFrom: null, spBusy: false };
@@ -2019,7 +2022,12 @@ if (typeof module !== 'undefined') module.exports = Core;
     // Le prochain palier n'a de sens que si la période est encore en cours
     const open = !y || y === state.x.years[state.x.years.length - 1];
     const nx = (c, cur, unit = '') => open && mi.next[c] ? ` Prochain palier : ${NF.format(mi.next[c])}${unit} (encore ${NF.format(Math.max(1, Math.ceil(mi.next[c] - cur)))}${unit}).` : '';
-    if (mi.hit.h) f.push(['Temps d’écoute', `${NF.format(mi.hit.h.v)} h`, `Atteintes le ${fmtTs(mi.hit.h.ts)}, pendant ${it(mi.hit.h)}.` + nx('h', H(mi.now.h), ' h')]);
+    // Paliers comptés en heures ; en minutes si c'est l'unité choisie (60 par heure)
+    if (mi.hit.h) {
+      const k = state.unit === 'min' ? 60 : 1, u = k > 1 ? ' min' : ' h';
+      const nxH = open && mi.next.h ? ` Prochain palier : ${NF.format(mi.next.h * k)}${u} (encore ${NF.format(Math.max(1, Math.ceil((mi.next.h - H(mi.now.h)) * k)))}${u}).` : '';
+      f.push(['Temps d’écoute', `${NF.format(mi.hit.h.v * k)}${u}`, `Atteintes le ${fmtTs(mi.hit.h.ts)}, pendant ${it(mi.hit.h)}.` + nxH]);
+    }
     if (mi.hit.p) f.push(['Écoutes', `${NF.format(mi.hit.p.v)}ᵉ écoute`, `Le ${fmtTs(mi.hit.p.ts)} : ${it(mi.hit.p)}.` + nx('p', mi.now.p)]);
     if (mi.hit.a) { const a = d.tArtist[mi.hit.a.t]; f.push(['Artistes', `${NF.format(mi.hit.a.v)}ᵉ artiste`, `${linkBtn('artist', a, d.artists[a])}, le ${fmtTs(mi.hit.a.ts)}.` + nx('a', mi.now.a)]); }
     if (mi.hit.t) f.push(['Titres différents', `${NF.format(mi.hit.t.v)}ᵉ titre`, `${it(mi.hit.t)}, le ${fmtTs(mi.hit.t.ts)}.` + nx('t', mi.now.t)]);
@@ -2221,6 +2229,8 @@ if (typeof module !== 'undefined') module.exports = Core;
           <select id="chosen"><option value="0" ${f.chosen ? '' : 'selected'}>Non</option><option value="1" ${f.chosen ? 'selected' : ''}>Oui</option></select></div>
         <div class="row"><label for="theme">Apparence</label>
           <select id="theme">${[['auto', 'Automatique'], ['light', 'Clair'], ['dark', 'Sombre']].map(([k, l]) => `<option value="${k}" ${k === store.get('theme', 'auto') ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="row"><label for="unit">Durées en<small>Partout dans tes stats, le résumé annuel et la carte à partager.</small></label>
+          <select id="unit">${[['h', 'Heures'], ['min', 'Minutes']].map(([k, l]) => `<option value="${k}" ${k === state.unit ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
       </div></div>
       <div class="block"><h3>Artistes ignorés</h3>
       ${f.ignore.length
@@ -2701,7 +2711,8 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (on.length < 2) return;
     const name = q => esc(q.name), per = state.year ? `en ${state.year}` : 'depuis le début';
     const slides = [];
-    slides.push(`<p class="k">Votre groupe ${per}</p><div class="big">${NF.format(Math.round(g.total / 3600))}</div><h4>heures de musique à ${on.length}</h4><p>Soit ${NF.format(Math.round(g.total / 86400))} jours sans pause, entre ${on.map(name).join(', ').replace(/, ([^,]*)$/, ' et $1')}.</p>`);
+    const [gn, gu] = bigDur(g.total * 1000);
+    slides.push(`<p class="k">Votre groupe ${per}</p><div class="big">${NF.format(gn)}</div><h4>${gu} de musique à ${on.length}</h4><p>Soit ${NF.format(Math.round(g.total / 86400))} jours sans pause, entre ${on.map(name).join(', ').replace(/, ([^,]*)$/, ' et $1')}.</p>`);
     const byT = on.slice().sort((a, b) => b.total - a.total);
     slides.push(`<p class="k">Record d’écoute</p><h4>${name(byT[0])}</h4><p>${fmtS(byT[0].total)} de musique.</p><ol>${byT.map((q, k) => `<li><b>${k + 1}</b><span>${name(q)}</span><em>${fmtS(q.total)}</em></li>`).join('')}</ol>`);
     if (g.common.length) { const c = g.common[0]; slides.push(`<p class="k">L’artiste qui vous rassemble</p><h4>${esc(c.e.name)}</h4><ol>${g.act.map(i => g.Q[i]).sort((a, b) => c.e.v[b.i] - c.e.v[a.i]).map((q, k) => `<li><b>${k + 1}</b><span>${name(q)}</span><em>${fmtS(c.e.v[q.i])}</em></li>`).join('')}</ol>`); }
@@ -3796,7 +3807,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     const big = (n, suf = '') => `<div class="big"><span data-count="${n}">${NF.format(n)}</span>${suf ? `<small>${suf}</small>` : ''}</div>`;
     let cmp = '';
     if (prev && prev.total > 0) { const dl = Math.round((s.total / prev.total - 1) * 100); cmp = dl >= 0 ? `C’est ${dl} % de plus qu’en ${year - 1}.` : `C’est ${-dl} % de moins qu’en ${year - 1}.`; }
-    slides.push(`<p class="k">Ton année ${year}</p>${big(Math.round(H(s.total)))}<h4>heures de musique</h4><p>Soit ${NF.format(Math.round(H(s.total) / 24))} jours entiers, ${NF.format(s.plays)} écoutes et ${NF.format(s.artists)} artistes. ${cmp}</p>`);
+    slides.push(`<p class="k">Ton année ${year}</p>${big(bigDur(s.total)[0])}<h4>${bigDur(s.total)[1]} de musique</h4><p>Soit ${NF.format(Math.round(H(s.total) / 24))} jours entiers, ${NF.format(s.plays)} écoutes et ${NF.format(s.artists)} artistes. ${cmp}</p>`);
     if (w.topA.length) {
       const a = w.topA[0];
       slides.push({ ph: ao, h: `${photo('a' + a)}<p class="k">Ton artiste de l’année</p><h4>${esc(d.artists[a])}</h4><p>${fmtH(s.aMs[a])} d’écoute et ${NF.format(s.aPl[a])} écoutes, soit ${pct(s.aMs[a], s.total)} % de ton année.</p>` });
@@ -3858,7 +3869,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     slides.push(`<p class="k">Ton profil d’écoute ${year}</p><h4>${tr.k}</h4><p>${tr.t}</p>`);
     // Dernier écran : la carte à partager, dessinée sur l'appareil
     const card = { year, w, s, trait: tr.k, url: '', blob: null, busy: false };
-    slides.push({ h: () => `<div class="story-card">${card.url ? `<img src="${card.url}" alt="Ta carte ${year} : tes heures d’écoute, ton top 5 artistes et ton top 5 titres">` : `<div class="wait">Préparation de ta carte…</div>`}
+    slides.push({ h: () => `<div class="story-card">${card.url ? `<img src="${card.url}" alt="Ta carte ${year} : ton temps d’écoute, ton top 5 artistes et ton top 5 titres">` : `<div class="wait">Préparation de ta carte…</div>`}
         <div class="btnrow">${canShareFiles() ? '<button class="btn" id="cardShare">Partager</button><button class="btn ghost" id="cardSave">Enregistrer</button>' : '<button class="btn" id="cardSave">Enregistrer l’image</button>'}</div>
         <p>Ta carte ${year}, au format story. Touche la croix pour revenir à tes stats.</p></div>`, onShow: () => cardMake(card) });
     state.story = { slides, i: 0, q, card };
@@ -3916,7 +3927,7 @@ if (typeof module !== 'undefined') module.exports = Core;
       if (!c.blob) return;
       c.url = URL.createObjectURL(c.blob);
       const wt = state.story && state.story.card === c && $('#storySlide .story-card .wait');
-      if (wt) { const im = new Image(); im.src = c.url; im.alt = `Ta carte ${c.year} : tes heures d’écoute, ton top 5 artistes et ton top 5 titres`; wt.replaceWith(im); }
+      if (wt) { const im = new Image(); im.src = c.url; im.alt = `Ta carte ${c.year} : ton temps d’écoute, ton top 5 artistes et ton top 5 titres`; wt.replaceWith(im); }
     } catch (e) {
       console.warn('Carte non dessinée', e);
       const wt = $('#storySlide .story-card .wait'); if (wt) wt.textContent = 'La carte n’a pas pu être dessinée sur cet appareil.';
@@ -3966,10 +3977,13 @@ if (typeof module !== 'undefined') module.exports = Core;
       shown.forEach((l, i) => g.fillText(fit(l, tw), tx, by + 196 + i * 66));
       g.font = font(600, 32); g.globalAlpha = .88; g.fillText(fit(`${fmtH(s.aMs[a0])} d’écoute`, tw), tx, by + 196 + shown.length * 66 + 10); g.globalAlpha = 1;
     }
-    // Les heures, en très grand
-    g.font = font(800, 230); const hrs = NF.format(Math.round(H(s.total)));
+    // Le temps d’écoute, en très grand
+    // Plus de chiffres en minutes : la taille baisse pour tenir dans la largeur
+    const [hn, hu] = bigDur(s.total), hrs = NF.format(hn);
+    let fs = 230; g.font = font(800, fs);
+    while (fs > 120 && g.measureText(hrs).width > maxW) { fs -= 10; g.font = font(800, fs); }
     g.fillText(hrs, X0 - 8, 860, maxW);
-    g.font = font(600, 46); g.fillText('heures de musique', X0, 930, maxW);
+    g.font = font(600, 46); g.fillText(`${hu} de musique`, X0, 930, maxW);
     g.font = font(600, 32); g.globalAlpha = .8; g.fillText(fit(`${NF.format(s.plays)} écoutes · ${NF.format(s.artists)} artistes · ${NF.format(s.tracks)} titres`, maxW), X0, 984); g.globalAlpha = 1;
     // Deux colonnes : top 5 artistes et top 5 titres
     const colW = (maxW - 56) / 2, cols = [[X0, 'TOP ARTISTES', w.topA.map(i => [d.artists[i], fmtH(s.aMs[i])])], [X0 + colW + 56, 'TOP TITRES', w.topT.map(i => [d.tName[i], d.artists[d.tArtist[i]]])]];
@@ -4197,6 +4211,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
     if (e.target.id === 'cmpA' || e.target.id === 'cmpB') { state.cmp[e.target.id === 'cmpA' ? 'a' : 'b'] = +e.target.value; renderCompare(); }
     if (e.target.id === 'theme') { store.set('theme', e.target.value); applyTheme(); }
+    if (e.target.id === 'unit') { state.unit = e.target.value; store.set('unite', state.unit); toast(state.unit === 'min' ? 'Durées affichées en minutes.' : 'Durées affichées en heures.'); }
     if (e.target.id === 'plYear') { state.pl.year = +e.target.value; renderPlaylist(); }
     if (e.target.id === 'spArt') { store.set('spArt', e.target.value === '1'); ART.stop = false; toast(e.target.value === '1' ? 'Les pochettes s’affichent à nouveau.' : 'Pochettes masquées.'); }
   });
