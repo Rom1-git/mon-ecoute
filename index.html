@@ -16,7 +16,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<!-- Lecture des .zip : JSZip 3.10.1 (licence MIT) servi avec la page, copie identique à celle de cdnjs et de npm -->
+<script src="jszip-3.10.1.min.js"></script>
 <style>
 :root{
   color-scheme: light;
@@ -2283,7 +2284,7 @@ if (typeof module !== 'undefined') module.exports = Core;
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
       </div>
       <p class="hint" style="margin-top:12px">Efface ton historique, ton groupe, la connexion à Spotify et ce que la page a gardé de ton compte. Tes réglages d’affichage restent.</p></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.17.</p>`;
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.18.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -4394,7 +4395,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     for (const f of files) {
       const kind = await sniff(f);
       if (kind === 'zip') {
-        if (typeof JSZip === 'undefined') throw new Error('Impossible d’ouvrir le .zip sans connexion internet. Reconnecte-toi, ou dézippe-le et sélectionne les fichiers .json.');
+        if (typeof JSZip === 'undefined') throw new Error('La lecture des .zip n’a pas pu se charger. Recharge la page, ou dézippe le fichier et sélectionne les fichiers .json.');
         let zip;
         try { zip = await JSZip.loadAsync(f); } catch { throw new Error('Ce fichier .zip est illisible ou incomplet. Retélécharge-le depuis le mail de Spotify.'); }
         zip.forEach((path, entry) => {

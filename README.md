@@ -22,4 +22,4 @@ Spotify limite chaque « appli développeur » à 5 comptes, et son propriétair
 
 ## Fichiers
 
-Une seule page (`index.html`) sans serveur ni installation, plus de quoi l’installer comme une appli : `manifest.webmanifest`, `sw.js` (fonctionnement hors ligne) et les icônes.
+Une seule page (`index.html`) sans serveur ni installation, plus de quoi l’installer comme une appli : `manifest.webmanifest`, `sw.js` (fonctionnement hors ligne) et les icônes. `jszip-3.10.1.min.js` lit les .zip : c’est [JSZip](https://stuk.github.io/jszip/) (licence MIT), servi avec la page plutôt que par un site tiers.
