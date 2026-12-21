@@ -2270,7 +2270,8 @@ if (typeof module !== 'undefined') module.exports = Core;
       <div class="actions">
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
-      </div></div>
+      </div>
+      <p class="hint" style="margin-top:12px">Efface ton historique, ton groupe, la connexion à Spotify et ce que la page a gardé de ton compte. Tes réglages d’affichage restent.</p></div>
       <p class="hint" style="color:var(--muted);font-size:14px">Version 0.16.</p>`;
   }
 
@@ -4230,8 +4231,14 @@ if (typeof module !== 'undefined') module.exports = Core;
           return;
         }
         clearTimeout(t._tm);
+        // Tout ce que la page garde de toi : historique, groupe, données lues sur ton compte Spotify et connexion.
+        // Les réglages d'affichage (thème, unité, seuil, pochettes) restent.
+        clearTimeout(ART.saveTm); clearTimeout(AGE.tm); AGE.dirty = false;
         let gone = true;
-        try { await DB.del('data'); } catch { gone = false; }
+        for (const k of ['data', 'group', 'lib', 'art', 'age']) { try { await DB.del(k); } catch { gone = false; } }
+        spLogout(); ['spPkce', 'spPl', 'ignorer', 'choisis'].forEach(k => store.del(k));
+        ART.mem = null; ART.loading = null; AGE.mem = null; AGE.loading = null;
+        state.group = { v: 1, people: [] }; state.gcache.clear(); state.quiz = null; state.saved = false;
         state.raw = null; state.d = null; state.x = null; state.ay = null; state.disc = null; state.cache.clear(); state.year = 0; state.tab = 'resume'; state.q = ''; state.sq = '';
         showImport(false);
         const n = $('#importError');
