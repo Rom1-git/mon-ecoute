@@ -3237,7 +3237,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   /* Pochettes et photos d'artistes. L'historique ne donne que l'identifiant de chaque titre : la page demande le titre
      (pochette de l'album, identifiant de l'artiste), puis l'artiste (photo). Un appel par élément, car Spotify a retiré
      les appels groupés : seules les vignettes visibles à l'écran sont demandées, puis gardées sur l'appareil. */
-  const ART = { mem: null, loading: null, queue: [], queued: new Set(), running: false, stop: false, io: null, saveTm: 0, tm: 0 };
+  const ART = { mem: null, loading: null, queue: [], queued: new Set(), running: false, stop: false, io: null, saveTm: 0, tm: 0, pause: 0, fails: 0, tries: new Map(), retryTm: 0 };
   const artOn = () => !!(state.d && state.d.tUri) && store.get('spArt', true) && spOn();
   function artMem() {
     if (ART.mem) return Promise.resolve(ART.mem);
@@ -3309,15 +3309,26 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (!ART.queued.has(key)) { ART.queued.add(key); ART.queue.push(key); }
     artPump();
   }
+  // Erreur passagère (réseau coupé, Spotify occupé ou en panne) : on fait une pause, puis on reprend
+  const artTransient = e => (e.user && /ne répond pas/.test(e.message)) || e.message === 'busy' || e.status >= 500;
   async function artPump() {
-    if (ART.running) return;
+    if (ART.running || Date.now() < ART.pause) return;
     ART.running = true;
     try {
       while (ART.queue.length && !ART.stop && artOn()) {
         const key = ART.queue.shift();
         try { await artFetch(key); }
-        catch (e) { ART.stop = true; if (e.message === 'quota' || e.message === 'expired') toast(spMsg(e)); break; }
-        finally { ART.queued.delete(key); }
+        catch (e) {
+          if (!artTransient(e)) { ART.queued.delete(key); ART.stop = true; if (e.message === 'quota' || e.message === 'expired') toast(spMsg(e)); break; }
+          // Pause de 15 s, puis 30 s, 1 min… (8 min au plus). Le même élément est retenté deux fois, en fin de file.
+          const n = (ART.tries.get(key) || 0) + 1; ART.tries.set(key, n);
+          if (n < 3) ART.queue.push(key); else ART.queued.delete(key);
+          ART.fails = Math.min(ART.fails + 1, 6);
+          const wait = 15000 * 2 ** (ART.fails - 1);
+          ART.pause = Date.now() + wait; clearTimeout(ART.retryTm); ART.retryTm = setTimeout(artPump, wait + 50);
+          break;
+        }
+        ART.queued.delete(key); ART.fails = 0;
         artRefresh(key); artSaveSoon();
         await sleep(150);
       }
@@ -4310,7 +4321,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (e.target.id === 'theme') { store.set('theme', e.target.value); applyTheme(); }
     if (e.target.id === 'unit') { state.unit = e.target.value; store.set('unite', state.unit); toast(state.unit === 'min' ? 'Durées affichées en minutes.' : 'Durées affichées en heures.'); }
     if (e.target.id === 'plYear') { state.pl.year = +e.target.value; renderPlaylist(); }
-    if (e.target.id === 'spArt') { store.set('spArt', e.target.value === '1'); ART.stop = false; toast(e.target.value === '1' ? 'Les pochettes s’affichent à nouveau.' : 'Pochettes masquées.'); }
+    if (e.target.id === 'spArt') { store.set('spArt', e.target.value === '1'); ART.stop = false; ART.pause = 0; ART.fails = 0; ART.tries.clear(); toast(e.target.value === '1' ? 'Les pochettes s’affichent à nouveau.' : 'Pochettes masquées.'); }
   });
   function applyTheme() { const t = store.get('theme', 'auto'); if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t); }
 
