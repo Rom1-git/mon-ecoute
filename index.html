@@ -4453,7 +4453,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     showApp();
   }
   function showImport(canGoBack) {
-    hideOverlays();
+    closeOverlay(); // retire aussi les entrées d'historique des fiches ouvertes (bouton retour du téléphone)
     $('#appView').classList.add('hidden'); $('#importView').classList.remove('hidden');
     $('#backLink').classList.toggle('hidden', !canGoBack);
     $('#cancelImport').textContent = state.d ? 'Revenir à mes stats' : 'Revenir au groupe';
