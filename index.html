@@ -1401,7 +1401,8 @@ const Core = (() => {
       o.aMs.set(a, (o.aMs.get(a) || 0) + ms); o.tMs.set(t, (o.tMs.get(t) || 0) + ms);
       if (ms >= thr) { o.plays++; o.tPl.set(t, (o.tPl.get(t) || 0) + 1); }
     }
-    const list = T.filter(o => o.ms >= TRIP_MIN && o.cMs.size).map(o => {
+    // Il faut au moins une écoute comptée (au-dessus du seuil) : la page cite toujours le titre phare du voyage
+    const list = T.filter(o => o.ms >= TRIP_MIN && o.cMs.size && o.plays > 0).map(o => {
       // Artistes découverts pendant le voyage (première écoute de tout l'historique), classés selon ce que tu en as écouté depuis
       const found = [...o.aMs.keys()].filter(a => ay.first[a] >= o.first && ay.first[a] <= o.last && ay.total[a] >= TRIP_MIN).sort((p, q) => ay.total[q] - ay.total[p]).slice(0, 5);
       return { start: o.start, end: o.end, first: o.first, last: o.last, y: new Date(o.first).getFullYear(), ms: o.ms, plays: o.plays,
