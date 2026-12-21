@@ -1174,20 +1174,31 @@ const Core = (() => {
   }
 
   // Un profil vient d'un fichier envoyé par quelqu'un : on vérifie sa forme avant de s'en servir.
+  // Tout est contrôlé (types, longueurs, bornes) : un profil accepté est gardé sur l'appareil et relu à chaque ouverture,
+  // une valeur aberrante bloquerait alors l'onglet Groupe à chaque fois.
   function isProfile(o) {
     try {
       if (!o || o.kind !== 'profil-ecoute' || o.v !== 1) return false;
-      const nY = o.nY, Y = o.Y, num = v => typeof v === 'number' && isFinite(v);
-      if (!Number.isInteger(nY) || nY < 1 || nY > 60 || !num(o.y0) || !num(o.start) || !num(o.end) || !Y) return false;
-      for (const k of ['ms', 'pl', 'all', 'sk', 'sh', 'pod', 'nd', 'na', 'nt', 'rec', 'stk']) if (!Array.isArray(Y[k]) || Y[k].length !== nY) return false;
-      if (!Array.isArray(Y.hr) || Y.hr.length !== nY * 24 || !Array.isArray(Y.dw) || Y.dw.length !== nY * 7) return false;
-      if (!Y.rec.every(r => Array.isArray(r) && r.length === 2) || !Y.stk.every(r => Array.isArray(r) && r.length === 2)) return false;
+      const DAYS = 80000, SECS = DAYS * 86400; // jours et secondes depuis 1970, jusqu'en 2189
+      const num = (v, max = 1e12) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
+      const nums = (arr, len, max) => Array.isArray(arr) && arr.length === len && arr.every(v => num(v, max));
+      const strs = arr => Array.isArray(arr) && arr.length <= 50000 && arr.every(s => typeof s === 'string' && s.length <= 1000);
+      const pair = (r, max0, max1) => Array.isArray(r) && r.length === 2 && num(r[0], max0) && num(r[1], max1);
+      const nY = o.nY, Y = o.Y;
+      if (!Number.isInteger(nY) || nY < 1 || nY > 60 || !Number.isInteger(o.y0) || o.y0 < 1970 || o.y0 + nY > 2190) return false;
+      if (!num(o.start, SECS) || !num(o.end, SECS) || o.start > o.end || !Y || typeof Y !== 'object') return false;
+      if (o.name != null && typeof o.name !== 'string') return false;
+      for (const k of ['ms', 'pl', 'all', 'sk', 'sh', 'pod', 'nd', 'na', 'nt']) if (!nums(Y[k], nY)) return false;
+      if (!nums(Y.hr, nY * 24) || !nums(Y.dw, nY * 7)) return false;
+      // rec : [jour, secondes ce jour-là] ; stk et streak : [nombre de jours, premier jour]
+      if (!Array.isArray(Y.rec) || Y.rec.length !== nY || !Y.rec.every(r => pair(r, DAYS, 2 * 86400))) return false;
+      if (!Array.isArray(Y.stk) || Y.stk.length !== nY || !Y.stk.every(r => pair(r, DAYS, DAYS)) || !pair(o.streak, DAYS, DAYS)) return false;
+      if (!num(o.naAll) || !num(o.ntAll) || !strs(o.a) || !strs(o.t) || !strs(o.s)) return false;
       const nA = o.a.length, nT = o.t.length;
-      if (![o.am, o.ap, o.af, o.ay].every(c => Array.isArray(c) && c.length === nA)) return false;
-      if (![o.ta, o.tp, o.tm, o.tf, o.ty].every(c => Array.isArray(c) && c.length === nT)) return false;
-      if (!o.ay.every(r => Array.isArray(r) && r.length === nY) || !o.ty.every(r => Array.isArray(r) && r.length === nY)) return false;
-      if (!o.ta.every(j => Number.isInteger(j) && j >= 0 && j < nA)) return false;
-      if (!Array.isArray(o.streak) || !Array.isArray(o.s) || !Array.isArray(o.sm) || o.s.length !== o.sm.length) return false;
+      if (!nums(o.am, nA) || !nums(o.ap, nA) || !nums(o.af, nA, SECS) || !Array.isArray(o.ay) || o.ay.length !== nA || !o.ay.every(r => nums(r, nY))) return false;
+      if (!nums(o.tp, nT) || !nums(o.tm, nT) || !nums(o.tf, nT, SECS) || !Array.isArray(o.ty) || o.ty.length !== nT || !o.ty.every(r => nums(r, nY))) return false;
+      if (!Array.isArray(o.ta) || o.ta.length !== nT || !o.ta.every(j => Number.isInteger(j) && j >= 0 && j < nA)) return false;
+      if (!nums(o.sm, o.s.length)) return false;
       return true;
     } catch { return false; }
   }
@@ -1255,10 +1266,13 @@ const Core = (() => {
     // Paires : compatibilité (coefficient de Bhattacharyya sur les parts d'écoute par artiste)
     const pairs = [], pidx = new Map();
     for (let x = 0; x < n; x++) for (let y = x + 1; y < n; y++) {
+      // Horaires : part de l'écoute qui tombe aux mêmes heures (recouvrement des deux répartitions sur 24 h).
+      // Le cosinus utilisé avant restait au-dessus de 90 % même face à quelqu'un qui écoute autant à toute heure.
       const i = act[x], j = act[y], a = Q[i].hr, b = Q[j].hr;
-      let ab = 0, aa = 0, bb = 0;
-      for (let h = 0; h < 24; h++) { ab += a[h] * b[h]; aa += a[h] * a[h]; bb += b[h] * b[h]; }
-      const pr = { i, j, bc: 0, bind: null, bindV: 0, common: 0, hour: aa && bb ? ab / Math.sqrt(aa * bb) : 0 };
+      let sa = 0, sb = 0, ov = 0;
+      for (let h = 0; h < 24; h++) { sa += a[h]; sb += b[h]; }
+      if (sa && sb) for (let h = 0; h < 24; h++) ov += Math.min(a[h] / sa, b[h] / sb);
+      const pr = { i, j, bc: 0, bind: null, bindV: 0, common: 0, hour: ov };
       pidx.set(i * N + j, pr); pairs.push(pr);
     }
     const common = [], almost = [], gtop = [];
@@ -1387,7 +1401,8 @@ const Core = (() => {
       o.aMs.set(a, (o.aMs.get(a) || 0) + ms); o.tMs.set(t, (o.tMs.get(t) || 0) + ms);
       if (ms >= thr) { o.plays++; o.tPl.set(t, (o.tPl.get(t) || 0) + 1); }
     }
-    const list = T.filter(o => o.ms >= TRIP_MIN && o.cMs.size).map(o => {
+    // Il faut au moins une écoute comptée (au-dessus du seuil) : la page cite toujours le titre phare du voyage
+    const list = T.filter(o => o.ms >= TRIP_MIN && o.cMs.size && o.plays > 0).map(o => {
       // Artistes découverts pendant le voyage (première écoute de tout l'historique), classés selon ce que tu en as écouté depuis
       const found = [...o.aMs.keys()].filter(a => ay.first[a] >= o.first && ay.first[a] <= o.last && ay.total[a] >= TRIP_MIN).sort((p, q) => ay.total[q] - ay.total[p]).slice(0, 5);
       return { start: o.start, end: o.end, first: o.first, last: o.last, y: new Date(o.first).getFullYear(), ms: o.ms, plays: o.plays,
@@ -1682,7 +1697,14 @@ const Core = (() => {
     return { end, topA, topT, recent: cur.recent || [], after, newArtists: [...fresh.values()], back: topA.filter(o => o.kind === 'back') };
   }
 
-  return { PLAT, platCat, createBuilder, addFile, finalize, derive, stats, top, isHistoryArray, artistYears, discovery, artistProfile, wrapped, itemProfile, maskOf,
+  // Temps de musique entre deux instants (t0 compris, t1 exclu)
+  function musicMs(d, t0, t1) {
+    let s = 0;
+    for (let i = 0; i < d.n; i++) { const t = d.ts[i]; if (t >= t0 && t < t1 && d.tKind[d.tr[i]] === 0) s += d.ms[i]; }
+    return s;
+  }
+
+  return { PLAT, platCat, createBuilder, addFile, finalize, derive, stats, top, isHistoryArray, artistYears, discovery, artistProfile, wrapped, itemProfile, maskOf, musicMs,
     filterData, periodTops, keyDays, milestones, dayOf, playlist, library, savedAlbums, playlistStats, musicAge, nowStats, relTs,
     buildProfile, isProfile, profilesIn, group, firstBetween, groupTimeline, compareYears, trips, onThisDay, keyOf, ACTIVE_S };
 })();
@@ -2259,8 +2281,9 @@ if (typeof module !== 'undefined') module.exports = Core;
       <div class="actions">
         <button class="btn ghost" id="reimport">Importer un nouvel historique</button>
         <button class="btn danger" id="wipe">Effacer mes données de cet appareil</button>
-      </div></div>
-      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.16.</p>`;
+      </div>
+      <p class="hint" style="margin-top:12px">Efface ton historique, ton groupe, la connexion à Spotify et ce que la page a gardé de ton compte. Tes réglages d’affichage restent.</p></div>
+      <p class="hint" style="color:var(--muted);font-size:14px">Version 0.17.</p>`;
   }
 
   /* ---------- Groupe ---------- */
@@ -2312,7 +2335,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (g.ctracks.length) { const c = g.ctracks[0]; F.push({ k: 'Le titre qui vous réunit', w: esc(c.e.name), t: `${esc(c.e.artist)}. Tout le monde l’a écouté, au moins ${NF.format(c.min)} fois chacun.` }); }
     if (ps.length) {
       const hp = ps.slice().sort((a, b) => b.hour - a.hour)[0];
-      F.push({ k: n === 2 ? 'Vos horaires' : 'Mêmes horaires', w: who(g, hp.i, hp.j), t: `${P(hp.hour)} % de ressemblance dans les heures d’écoute. Pic commun vers ${peakHour(g.Q[hp.i], g.Q[hp.j])} h.` });
+      F.push({ k: n === 2 ? 'Vos horaires' : 'Mêmes horaires', w: who(g, hp.i, hp.j), t: `${P(hp.hour)} % de l’écoute tombe aux mêmes heures. Pic commun vers ${peakHour(g.Q[hp.i], g.Q[hp.j])} h.` });
     }
     const rq = maxBy(q => q.recS);
     if (rq.recDay != null) F.push({ k: 'Marathon d’un jour', w: who(g, rq.i), t: `${fmtS(rq.recS)} d’écoute le ${fmtDay(rq.recDay)}.` });
@@ -2476,7 +2499,15 @@ if (typeof module !== 'undefined') module.exports = Core;
     const f = focus && el.querySelector(focus); if (f) f.focus();
   }
 
+  // Filet de sécurité : si un profil fait échouer l'affichage, on garde au moins de quoi gérer le groupe
   function renderGroupe() {
+    try { renderGroupeIn(); }
+    catch (e) {
+      console.warn(e);
+      $('#v-groupe').innerHTML = `<p class="empty">Le groupe n’a pas pu être affiché : un des profils ajoutés semble abîmé. Vide le groupe, puis ajoute à nouveau chaque personne.</p>` + manageBlock();
+    }
+  }
+  function renderGroupeIn() {
     const el = $('#v-groupe'), ppl = state.group.people;
     if (ppl.length < 2) {
       el.innerHTML = `<p class="lead2">${ppl.length ? 'Il manque encore quelqu’un pour comparer.' : 'Comparez vos écoutes entre amis.'}</p>
@@ -2535,9 +2566,11 @@ if (typeof module !== 'undefined') module.exports = Core;
         sub: q.excl.length ? q.excl.slice(0, 3).map(e => e.name).join(', ') : 'Aucun artiste exclusif', v: P(q.niche) })), 'pct'));
 
     // Top du groupe
-    html += block('Le top du groupe', 'Chaque personne pèse autant, quel que soit son temps d’écoute.',
-      rankList(g.gtop.slice(0, 15).map(o => ({ attr: `data-gartist="${esc(o.e.key)}"`, t: o.e.name, sub: `Écouté par ${o.k} sur ${on.length}`, v: o.sum * 1000,
-        bars: g.act.map(i => ({ c: g.Q[i].color, v: o.e.v[i] })) })), 'time'));
+    // Classé sur la part moyenne de l'écoute de chacun : c'est cette part qui est affichée (les heures, elles, avantagent qui écoute le plus)
+    html += block('Le top du groupe', 'Chaque personne pèse autant, quel que soit son temps d’écoute : le classement suit la part que chacun donne à l’artiste, en moyenne.',
+      rankList(g.gtop.slice(0, 15).map(o => ({ attr: `data-gartist="${esc(o.e.key)}"`, t: o.e.name, sub: `${fmtS(o.sum)} en tout · écouté par ${o.k} sur ${on.length}`,
+        v: o.score, vt: NF.format(Math.round(o.score * 1000) / 10) + ' %', v2: 'en moyenne',
+        bars: g.act.map(i => ({ c: g.Q[i].color, v: o.e.v[i] / g.Q[i].total })) })), 'pct'));
 
     if (g.ctracks.length) html += block('Les titres qui vous réunissent', 'Écoutés par tout le monde, classés selon celui ou celle qui les écoute le moins.',
       rankList(g.ctracks.slice(0, 10).map(c => ({ t: c.e.name, sub: c.e.artist, v: c.min, v2: 'fois chacun, au moins', bars: g.act.map(i => ({ c: g.Q[i].color, v: c.e.v[i] })) })), 'plays'));
@@ -3204,7 +3237,7 @@ if (typeof module !== 'undefined') module.exports = Core;
   /* Pochettes et photos d'artistes. L'historique ne donne que l'identifiant de chaque titre : la page demande le titre
      (pochette de l'album, identifiant de l'artiste), puis l'artiste (photo). Un appel par élément, car Spotify a retiré
      les appels groupés : seules les vignettes visibles à l'écran sont demandées, puis gardées sur l'appareil. */
-  const ART = { mem: null, loading: null, queue: [], queued: new Set(), running: false, stop: false, io: null, saveTm: 0, tm: 0 };
+  const ART = { mem: null, loading: null, queue: [], queued: new Set(), running: false, stop: false, io: null, saveTm: 0, tm: 0, pause: 0, fails: 0, tries: new Map(), retryTm: 0 };
   const artOn = () => !!(state.d && state.d.tUri) && store.get('spArt', true) && spOn();
   function artMem() {
     if (ART.mem) return Promise.resolve(ART.mem);
@@ -3276,15 +3309,26 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (!ART.queued.has(key)) { ART.queued.add(key); ART.queue.push(key); }
     artPump();
   }
+  // Erreur passagère (réseau coupé, Spotify occupé ou en panne) : on fait une pause, puis on reprend
+  const artTransient = e => (e.user && /ne répond pas/.test(e.message)) || e.message === 'busy' || e.status >= 500;
   async function artPump() {
-    if (ART.running) return;
+    if (ART.running || Date.now() < ART.pause) return;
     ART.running = true;
     try {
       while (ART.queue.length && !ART.stop && artOn()) {
         const key = ART.queue.shift();
         try { await artFetch(key); }
-        catch (e) { ART.stop = true; if (e.message === 'quota' || e.message === 'expired') toast(spMsg(e)); break; }
-        finally { ART.queued.delete(key); }
+        catch (e) {
+          if (!artTransient(e)) { ART.queued.delete(key); ART.stop = true; if (e.message === 'quota' || e.message === 'expired') toast(spMsg(e)); break; }
+          // Pause de 15 s, puis 30 s, 1 min… (8 min au plus). Le même élément est retenté deux fois, en fin de file.
+          const n = (ART.tries.get(key) || 0) + 1; ART.tries.set(key, n);
+          if (n < 3) ART.queue.push(key); else ART.queued.delete(key);
+          ART.fails = Math.min(ART.fails + 1, 6);
+          const wait = 15000 * 2 ** (ART.fails - 1);
+          ART.pause = Date.now() + wait; clearTimeout(ART.retryTm); ART.retryTm = setTimeout(artPump, wait + 50);
+          break;
+        }
+        ART.queued.delete(key); ART.fails = 0;
         artRefresh(key); artSaveSoon();
         await sleep(150);
       }
@@ -3328,6 +3372,8 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   async function spMakePlaylist(fresh) {
     const { list, name } = plData(), uris = list.map(r => state.d.tUri[r.t]), key = plKey(), me = spTok() || {};
+    // Choix figés au départ : on peut changer de type ou d'année pendant l'envoi à Spotify
+    const o = { ...state.pl }, desc = plDesc();
     let p = fresh ? null : plSaved(), updated = false;
     if (p) {
       try {
@@ -3339,7 +3385,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
     if (!p) {
       // public: false est demandé, mais Spotify l'ignore et la crée publique (constaté le 2026-12-01)
-      const j = await spApi('POST', '/me/playlists', { body: { name, public: false, description: plDesc() } });
+      const j = await spApi('POST', '/me/playlists', { body: { name, public: false, description: desc } });
       if (!j || !/^[A-Za-z0-9]+$/.test(j.id || '')) throw spUser('Spotify n’a pas renvoyé la playlist créée.');
       const url = j.external_urls && /^https:\/\/open\.spotify\.com\//.test(j.external_urls.spotify || '') ? j.external_urls.spotify : 'https://open.spotify.com/playlist/' + j.id;
       p = { id: j.id, url, name, owner: me.id || '' };
@@ -3348,16 +3394,16 @@ if (typeof module !== 'undefined') module.exports = Core;
     const all = store.get('spPl', {});
     all[key] = { ...p, at: Date.now(), n: uris.length }; store.set('spPl', all);
     let cover = true;
-    try { await spApi('PUT', `/playlists/${p.id}/images`, { raw: await plCover(name, list, true), type: 'image/jpeg' }); } catch { cover = false; }
+    try { await spApi('PUT', `/playlists/${p.id}/images`, { raw: await plCover(name, list, true, o), type: 'image/jpeg' }); } catch { cover = false; }
     return { p, updated, cover };
   }
   // Pochette de playlist dessinée par la page : couleur selon le type de liste, sillons de vinyle, titre en grand
   const PL_BG = { top: ['#4F35E8', '#8A2BB8'], picked: ['#C25E14', '#B02A62'], artist: ['#C2306A', '#E2683C'], new: ['#16806B', '#2F6FE0'], old: ['#2A2C5C', '#0F6E8C'] };
   let plCoverSeq = 0;
-  async function plCover(name, list, b64) {
+  async function plCover(name, list, b64, o = state.pl) {
     try { await document.fonts.load('800 80px "Bricolage Grotesque"'); } catch {}
     const W = 640, c = document.createElement('canvas'); c.width = c.height = W;
-    const g = c.getContext('2d'), o = state.pl, [c1, c2] = PL_BG[o.kind] || PL_BG.top;
+    const g = c.getContext('2d'), [c1, c2] = PL_BG[o.kind] || PL_BG.top;
     const font = (w, px) => `${w} ${px}px "Bricolage Grotesque", system-ui, sans-serif`;
     const bg = g.createLinearGradient(0, 0, W, W); bg.addColorStop(0, c1); bg.addColorStop(1, c2);
     g.fillStyle = bg; g.fillRect(0, 0, W, W);
@@ -3851,7 +3897,14 @@ if (typeof module !== 'undefined') module.exports = Core;
     const li = (n, k, name, sub, val) => `<li${ao ? ' class="th"' : ''}><b>${n}</b>${th(k)}<span>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><em>${val}</em></li>`;
     const big = (n, suf = '') => `<div class="big"><span data-count="${n}">${NF.format(n)}</span>${suf ? `<small>${suf}</small>` : ''}</div>`;
     let cmp = '';
-    if (prev && prev.total > 0) { const dl = Math.round((s.total / prev.total - 1) * 100); cmp = dl >= 0 ? `C’est ${dl} % de plus qu’en ${year - 1}.` : `C’est ${-dl} % de moins qu’en ${year - 1}.`; }
+    // Historique arrêté en cours d'année : on compare à l'année d'avant à la même date.
+    // Année d'avant tronquée (début de l'historique) : pas de comparaison, elle serait faussée.
+    const ys = state.x.years, cut = year === ys[ys.length - 1] && partOf(year);
+    if (prev && prev.total > 0 && !(year - 1 === ys[0] && partOf(year - 1))) {
+      let ref = prev.total, when = `qu’en ${year - 1}`;
+      if (cut) { const e = new Date(s.lastTs); e.setFullYear(year - 1); ref = Core.musicMs(state.d, new Date(year - 1, 0, 1).getTime(), e.getTime() + 1); when = `qu’en ${year - 1} à la même date`; }
+      if (ref > 0) { const dl = Math.round((s.total / ref - 1) * 100); cmp = dl > 0 ? `C’est ${dl} % de plus ${when}.` : dl < 0 ? `C’est ${-dl} % de moins ${when}.` : `Autant ${when}.`; }
+    }
     slides.push(`<p class="k">Ton année ${year}</p>${big(bigDur(s.total)[0])}<h4>${bigDur(s.total)[1]} de musique</h4><p>Soit ${NF.format(Math.round(H(s.total) / 24))} jours entiers, ${NF.format(s.plays)} écoutes et ${NF.format(s.artists)} artistes. ${cmp}</p>`);
     if (w.topA.length) {
       const a = w.topA[0];
@@ -4211,8 +4264,14 @@ if (typeof module !== 'undefined') module.exports = Core;
           return;
         }
         clearTimeout(t._tm);
+        // Tout ce que la page garde de toi : historique, groupe, données lues sur ton compte Spotify et connexion.
+        // Les réglages d'affichage (thème, unité, seuil, pochettes) restent.
+        clearTimeout(ART.saveTm); clearTimeout(AGE.tm); AGE.dirty = false;
         let gone = true;
-        try { await DB.del('data'); } catch { gone = false; }
+        for (const k of ['data', 'group', 'lib', 'art', 'age']) { try { await DB.del(k); } catch { gone = false; } }
+        spLogout(); ['spPkce', 'spPl', 'ignorer', 'choisis'].forEach(k => store.del(k));
+        ART.mem = null; ART.loading = null; AGE.mem = null; AGE.loading = null;
+        state.group = { v: 1, people: [] }; state.gcache.clear(); state.quiz = null; state.saved = false;
         state.raw = null; state.d = null; state.x = null; state.ay = null; state.disc = null; state.cache.clear(); state.year = 0; state.tab = 'resume'; state.q = ''; state.sq = '';
         showImport(false);
         const n = $('#importError');
@@ -4235,6 +4294,8 @@ if (typeof module !== 'undefined') module.exports = Core;
   document.addEventListener('keydown', e => {
     if (state.story) {
       if (e.key === 'ArrowRight') stepStory(1); if (e.key === 'ArrowLeft') stepStory(-1);
+      // La flèche → sur la dernière diapo vient de fermer l'histoire : plus rien à faire
+      if (!state.story) return;
       // Quiz de l'histoire : touches 1 à 4
       const q = state.story.q;
       if (q && state.story.i === q.idx && q.pick == null && /^[1-4]$/.test(e.key) && +e.key <= q.choices.length) { q.pick = +e.key - 1; renderStory(); }
@@ -4262,7 +4323,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (e.target.id === 'theme') { store.set('theme', e.target.value); applyTheme(); }
     if (e.target.id === 'unit') { state.unit = e.target.value; store.set('unite', state.unit); toast(state.unit === 'min' ? 'Durées affichées en minutes.' : 'Durées affichées en heures.'); }
     if (e.target.id === 'plYear') { state.pl.year = +e.target.value; renderPlaylist(); }
-    if (e.target.id === 'spArt') { store.set('spArt', e.target.value === '1'); ART.stop = false; toast(e.target.value === '1' ? 'Les pochettes s’affichent à nouveau.' : 'Pochettes masquées.'); }
+    if (e.target.id === 'spArt') { store.set('spArt', e.target.value === '1'); ART.stop = false; ART.pause = 0; ART.fails = 0; ART.tries.clear(); toast(e.target.value === '1' ? 'Les pochettes s’affichent à nouveau.' : 'Pochettes masquées.'); }
   });
   function applyTheme() { const t = store.get('theme', 'auto'); if (t === 'auto') document.documentElement.removeAttribute('data-theme'); else document.documentElement.setAttribute('data-theme', t); }
 
@@ -4394,7 +4455,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     showApp();
   }
   function showImport(canGoBack) {
-    hideOverlays();
+    closeOverlay(); // retire aussi les entrées d'historique des fiches ouvertes (bouton retour du téléphone)
     $('#appView').classList.add('hidden'); $('#importView').classList.remove('hidden');
     $('#backLink').classList.toggle('hidden', !canGoBack);
     $('#cancelImport').textContent = state.d ? 'Revenir à mes stats' : 'Revenir au groupe';
