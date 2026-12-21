@@ -1,10 +1,11 @@
 // Fait fonctionner la page hors ligne une fois installée.
 // La page elle-même : réseau d'abord (les mises à jour arrivent dès qu'on est connecté), copie gardée sinon.
 // Icônes, bibliothèque .zip et polices : copie gardée d'abord. Les appels à Spotify ne passent jamais par ici.
-const VERSION = 'v0.9';
+// La bibliothèque .zip est gardée dès l'installation : l'import marche hors ligne même si la page n'a été ouverte qu'une fois.
+const VERSION = 'v0.10';
 const CACHE = 'historique-' + VERSION;
-const SHELL = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
-const CDN = /^https:\/\/(cdnjs\.cloudflare\.com|fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
+const SHELL = ['./', 'manifest.webmanifest', 'jszip-3.10.1.min.js', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
+const CDN = /^https:\/\/(fonts\.googleapis\.com|fonts\.gstatic\.com)\//;
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
