@@ -3372,6 +3372,8 @@ if (typeof module !== 'undefined') module.exports = Core;
   }
   async function spMakePlaylist(fresh) {
     const { list, name } = plData(), uris = list.map(r => state.d.tUri[r.t]), key = plKey(), me = spTok() || {};
+    // Choix figés au départ : on peut changer de type ou d'année pendant l'envoi à Spotify
+    const o = { ...state.pl }, desc = plDesc();
     let p = fresh ? null : plSaved(), updated = false;
     if (p) {
       try {
@@ -3383,7 +3385,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     }
     if (!p) {
       // public: false est demandé, mais Spotify l'ignore et la crée publique (constaté le 2026-12-01)
-      const j = await spApi('POST', '/me/playlists', { body: { name, public: false, description: plDesc() } });
+      const j = await spApi('POST', '/me/playlists', { body: { name, public: false, description: desc } });
       if (!j || !/^[A-Za-z0-9]+$/.test(j.id || '')) throw spUser('Spotify n’a pas renvoyé la playlist créée.');
       const url = j.external_urls && /^https:\/\/open\.spotify\.com\//.test(j.external_urls.spotify || '') ? j.external_urls.spotify : 'https://open.spotify.com/playlist/' + j.id;
       p = { id: j.id, url, name, owner: me.id || '' };
@@ -3392,16 +3394,16 @@ if (typeof module !== 'undefined') module.exports = Core;
     const all = store.get('spPl', {});
     all[key] = { ...p, at: Date.now(), n: uris.length }; store.set('spPl', all);
     let cover = true;
-    try { await spApi('PUT', `/playlists/${p.id}/images`, { raw: await plCover(name, list, true), type: 'image/jpeg' }); } catch { cover = false; }
+    try { await spApi('PUT', `/playlists/${p.id}/images`, { raw: await plCover(name, list, true, o), type: 'image/jpeg' }); } catch { cover = false; }
     return { p, updated, cover };
   }
   // Pochette de playlist dessinée par la page : couleur selon le type de liste, sillons de vinyle, titre en grand
   const PL_BG = { top: ['#4F35E8', '#8A2BB8'], picked: ['#C25E14', '#B02A62'], artist: ['#C2306A', '#E2683C'], new: ['#16806B', '#2F6FE0'], old: ['#2A2C5C', '#0F6E8C'] };
   let plCoverSeq = 0;
-  async function plCover(name, list, b64) {
+  async function plCover(name, list, b64, o = state.pl) {
     try { await document.fonts.load('800 80px "Bricolage Grotesque"'); } catch {}
     const W = 640, c = document.createElement('canvas'); c.width = c.height = W;
-    const g = c.getContext('2d'), o = state.pl, [c1, c2] = PL_BG[o.kind] || PL_BG.top;
+    const g = c.getContext('2d'), [c1, c2] = PL_BG[o.kind] || PL_BG.top;
     const font = (w, px) => `${w} ${px}px "Bricolage Grotesque", system-ui, sans-serif`;
     const bg = g.createLinearGradient(0, 0, W, W); bg.addColorStop(0, c1); bg.addColorStop(1, c2);
     g.fillStyle = bg; g.fillRect(0, 0, W, W);
