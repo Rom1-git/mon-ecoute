@@ -1174,20 +1174,31 @@ const Core = (() => {
   }
 
   // Un profil vient d'un fichier envoyé par quelqu'un : on vérifie sa forme avant de s'en servir.
+  // Tout est contrôlé (types, longueurs, bornes) : un profil accepté est gardé sur l'appareil et relu à chaque ouverture,
+  // une valeur aberrante bloquerait alors l'onglet Groupe à chaque fois.
   function isProfile(o) {
     try {
       if (!o || o.kind !== 'profil-ecoute' || o.v !== 1) return false;
-      const nY = o.nY, Y = o.Y, num = v => typeof v === 'number' && isFinite(v);
-      if (!Number.isInteger(nY) || nY < 1 || nY > 60 || !num(o.y0) || !num(o.start) || !num(o.end) || !Y) return false;
-      for (const k of ['ms', 'pl', 'all', 'sk', 'sh', 'pod', 'nd', 'na', 'nt', 'rec', 'stk']) if (!Array.isArray(Y[k]) || Y[k].length !== nY) return false;
-      if (!Array.isArray(Y.hr) || Y.hr.length !== nY * 24 || !Array.isArray(Y.dw) || Y.dw.length !== nY * 7) return false;
-      if (!Y.rec.every(r => Array.isArray(r) && r.length === 2) || !Y.stk.every(r => Array.isArray(r) && r.length === 2)) return false;
+      const DAYS = 80000, SECS = DAYS * 86400; // jours et secondes depuis 1970, jusqu'en 2189
+      const num = (v, max = 1e12) => typeof v === 'number' && isFinite(v) && v >= 0 && v <= max;
+      const nums = (arr, len, max) => Array.isArray(arr) && arr.length === len && arr.every(v => num(v, max));
+      const strs = arr => Array.isArray(arr) && arr.length <= 50000 && arr.every(s => typeof s === 'string' && s.length <= 1000);
+      const pair = (r, max0, max1) => Array.isArray(r) && r.length === 2 && num(r[0], max0) && num(r[1], max1);
+      const nY = o.nY, Y = o.Y;
+      if (!Number.isInteger(nY) || nY < 1 || nY > 60 || !Number.isInteger(o.y0) || o.y0 < 1970 || o.y0 + nY > 2190) return false;
+      if (!num(o.start, SECS) || !num(o.end, SECS) || o.start > o.end || !Y || typeof Y !== 'object') return false;
+      if (o.name != null && typeof o.name !== 'string') return false;
+      for (const k of ['ms', 'pl', 'all', 'sk', 'sh', 'pod', 'nd', 'na', 'nt']) if (!nums(Y[k], nY)) return false;
+      if (!nums(Y.hr, nY * 24) || !nums(Y.dw, nY * 7)) return false;
+      // rec : [jour, secondes ce jour-là] ; stk et streak : [nombre de jours, premier jour]
+      if (!Array.isArray(Y.rec) || Y.rec.length !== nY || !Y.rec.every(r => pair(r, DAYS, 2 * 86400))) return false;
+      if (!Array.isArray(Y.stk) || Y.stk.length !== nY || !Y.stk.every(r => pair(r, DAYS, DAYS)) || !pair(o.streak, DAYS, DAYS)) return false;
+      if (!num(o.naAll) || !num(o.ntAll) || !strs(o.a) || !strs(o.t) || !strs(o.s)) return false;
       const nA = o.a.length, nT = o.t.length;
-      if (![o.am, o.ap, o.af, o.ay].every(c => Array.isArray(c) && c.length === nA)) return false;
-      if (![o.ta, o.tp, o.tm, o.tf, o.ty].every(c => Array.isArray(c) && c.length === nT)) return false;
-      if (!o.ay.every(r => Array.isArray(r) && r.length === nY) || !o.ty.every(r => Array.isArray(r) && r.length === nY)) return false;
-      if (!o.ta.every(j => Number.isInteger(j) && j >= 0 && j < nA)) return false;
-      if (!Array.isArray(o.streak) || !Array.isArray(o.s) || !Array.isArray(o.sm) || o.s.length !== o.sm.length) return false;
+      if (!nums(o.am, nA) || !nums(o.ap, nA) || !nums(o.af, nA, SECS) || !Array.isArray(o.ay) || o.ay.length !== nA || !o.ay.every(r => nums(r, nY))) return false;
+      if (!nums(o.tp, nT) || !nums(o.tm, nT) || !nums(o.tf, nT, SECS) || !Array.isArray(o.ty) || o.ty.length !== nT || !o.ty.every(r => nums(r, nY))) return false;
+      if (!Array.isArray(o.ta) || o.ta.length !== nT || !o.ta.every(j => Number.isInteger(j) && j >= 0 && j < nA)) return false;
+      if (!nums(o.sm, o.s.length)) return false;
       return true;
     } catch { return false; }
   }
@@ -2476,7 +2487,15 @@ if (typeof module !== 'undefined') module.exports = Core;
     const f = focus && el.querySelector(focus); if (f) f.focus();
   }
 
+  // Filet de sécurité : si un profil fait échouer l'affichage, on garde au moins de quoi gérer le groupe
   function renderGroupe() {
+    try { renderGroupeIn(); }
+    catch (e) {
+      console.warn(e);
+      $('#v-groupe').innerHTML = `<p class="empty">Le groupe n’a pas pu être affiché : un des profils ajoutés semble abîmé. Vide le groupe, puis ajoute à nouveau chaque personne.</p>` + manageBlock();
+    }
+  }
+  function renderGroupeIn() {
     const el = $('#v-groupe'), ppl = state.group.people;
     if (ppl.length < 2) {
       el.innerHTML = `<p class="lead2">${ppl.length ? 'Il manque encore quelqu’un pour comparer.' : 'Comparez vos écoutes entre amis.'}</p>
