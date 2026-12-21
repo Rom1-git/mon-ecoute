@@ -1266,10 +1266,13 @@ const Core = (() => {
     // Paires : compatibilité (coefficient de Bhattacharyya sur les parts d'écoute par artiste)
     const pairs = [], pidx = new Map();
     for (let x = 0; x < n; x++) for (let y = x + 1; y < n; y++) {
+      // Horaires : part de l'écoute qui tombe aux mêmes heures (recouvrement des deux répartitions sur 24 h).
+      // Le cosinus utilisé avant restait au-dessus de 90 % même face à quelqu'un qui écoute autant à toute heure.
       const i = act[x], j = act[y], a = Q[i].hr, b = Q[j].hr;
-      let ab = 0, aa = 0, bb = 0;
-      for (let h = 0; h < 24; h++) { ab += a[h] * b[h]; aa += a[h] * a[h]; bb += b[h] * b[h]; }
-      const pr = { i, j, bc: 0, bind: null, bindV: 0, common: 0, hour: aa && bb ? ab / Math.sqrt(aa * bb) : 0 };
+      let sa = 0, sb = 0, ov = 0;
+      for (let h = 0; h < 24; h++) { sa += a[h]; sb += b[h]; }
+      if (sa && sb) for (let h = 0; h < 24; h++) ov += Math.min(a[h] / sa, b[h] / sb);
+      const pr = { i, j, bc: 0, bind: null, bindV: 0, common: 0, hour: ov };
       pidx.set(i * N + j, pr); pairs.push(pr);
     }
     const common = [], almost = [], gtop = [];
@@ -2324,7 +2327,7 @@ if (typeof module !== 'undefined') module.exports = Core;
     if (g.ctracks.length) { const c = g.ctracks[0]; F.push({ k: 'Le titre qui vous réunit', w: esc(c.e.name), t: `${esc(c.e.artist)}. Tout le monde l’a écouté, au moins ${NF.format(c.min)} fois chacun.` }); }
     if (ps.length) {
       const hp = ps.slice().sort((a, b) => b.hour - a.hour)[0];
-      F.push({ k: n === 2 ? 'Vos horaires' : 'Mêmes horaires', w: who(g, hp.i, hp.j), t: `${P(hp.hour)} % de ressemblance dans les heures d’écoute. Pic commun vers ${peakHour(g.Q[hp.i], g.Q[hp.j])} h.` });
+      F.push({ k: n === 2 ? 'Vos horaires' : 'Mêmes horaires', w: who(g, hp.i, hp.j), t: `${P(hp.hour)} % de l’écoute tombe aux mêmes heures. Pic commun vers ${peakHour(g.Q[hp.i], g.Q[hp.j])} h.` });
     }
     const rq = maxBy(q => q.recS);
     if (rq.recDay != null) F.push({ k: 'Marathon d’un jour', w: who(g, rq.i), t: `${fmtS(rq.recS)} d’écoute le ${fmtDay(rq.recDay)}.` });
