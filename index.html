@@ -1696,7 +1696,14 @@ const Core = (() => {
     return { end, topA, topT, recent: cur.recent || [], after, newArtists: [...fresh.values()], back: topA.filter(o => o.kind === 'back') };
   }
 
-  return { PLAT, platCat, createBuilder, addFile, finalize, derive, stats, top, isHistoryArray, artistYears, discovery, artistProfile, wrapped, itemProfile, maskOf,
+  // Temps de musique entre deux instants (t0 compris, t1 exclu)
+  function musicMs(d, t0, t1) {
+    let s = 0;
+    for (let i = 0; i < d.n; i++) { const t = d.ts[i]; if (t >= t0 && t < t1 && d.tKind[d.tr[i]] === 0) s += d.ms[i]; }
+    return s;
+  }
+
+  return { PLAT, platCat, createBuilder, addFile, finalize, derive, stats, top, isHistoryArray, artistYears, discovery, artistProfile, wrapped, itemProfile, maskOf, musicMs,
     filterData, periodTops, keyDays, milestones, dayOf, playlist, library, savedAlbums, playlistStats, musicAge, nowStats, relTs,
     buildProfile, isProfile, profilesIn, group, firstBetween, groupTimeline, compareYears, trips, onThisDay, keyOf, ACTIVE_S };
 })();
@@ -3876,7 +3883,14 @@ if (typeof module !== 'undefined') module.exports = Core;
     const li = (n, k, name, sub, val) => `<li${ao ? ' class="th"' : ''}><b>${n}</b>${th(k)}<span>${esc(name)}${sub ? `<small>${esc(sub)}</small>` : ''}</span><em>${val}</em></li>`;
     const big = (n, suf = '') => `<div class="big"><span data-count="${n}">${NF.format(n)}</span>${suf ? `<small>${suf}</small>` : ''}</div>`;
     let cmp = '';
-    if (prev && prev.total > 0) { const dl = Math.round((s.total / prev.total - 1) * 100); cmp = dl >= 0 ? `C’est ${dl} % de plus qu’en ${year - 1}.` : `C’est ${-dl} % de moins qu’en ${year - 1}.`; }
+    // Historique arrêté en cours d'année : on compare à l'année d'avant à la même date.
+    // Année d'avant tronquée (début de l'historique) : pas de comparaison, elle serait faussée.
+    const ys = state.x.years, cut = year === ys[ys.length - 1] && partOf(year);
+    if (prev && prev.total > 0 && !(year - 1 === ys[0] && partOf(year - 1))) {
+      let ref = prev.total, when = `qu’en ${year - 1}`;
+      if (cut) { const e = new Date(s.lastTs); e.setFullYear(year - 1); ref = Core.musicMs(state.d, new Date(year - 1, 0, 1).getTime(), e.getTime() + 1); when = `qu’en ${year - 1} à la même date`; }
+      if (ref > 0) { const dl = Math.round((s.total / ref - 1) * 100); cmp = dl > 0 ? `C’est ${dl} % de plus ${when}.` : dl < 0 ? `C’est ${-dl} % de moins ${when}.` : `Autant ${when}.`; }
+    }
     slides.push(`<p class="k">Ton année ${year}</p>${big(bigDur(s.total)[0])}<h4>${bigDur(s.total)[1]} de musique</h4><p>Soit ${NF.format(Math.round(H(s.total) / 24))} jours entiers, ${NF.format(s.plays)} écoutes et ${NF.format(s.artists)} artistes. ${cmp}</p>`);
     if (w.topA.length) {
       const a = w.topA[0];
