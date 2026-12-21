@@ -2555,9 +2555,11 @@ if (typeof module !== 'undefined') module.exports = Core;
         sub: q.excl.length ? q.excl.slice(0, 3).map(e => e.name).join(', ') : 'Aucun artiste exclusif', v: P(q.niche) })), 'pct'));
 
     // Top du groupe
-    html += block('Le top du groupe', 'Chaque personne pèse autant, quel que soit son temps d’écoute.',
-      rankList(g.gtop.slice(0, 15).map(o => ({ attr: `data-gartist="${esc(o.e.key)}"`, t: o.e.name, sub: `Écouté par ${o.k} sur ${on.length}`, v: o.sum * 1000,
-        bars: g.act.map(i => ({ c: g.Q[i].color, v: o.e.v[i] })) })), 'time'));
+    // Classé sur la part moyenne de l'écoute de chacun : c'est cette part qui est affichée (les heures, elles, avantagent qui écoute le plus)
+    html += block('Le top du groupe', 'Chaque personne pèse autant, quel que soit son temps d’écoute : le classement suit la part que chacun donne à l’artiste, en moyenne.',
+      rankList(g.gtop.slice(0, 15).map(o => ({ attr: `data-gartist="${esc(o.e.key)}"`, t: o.e.name, sub: `${fmtS(o.sum)} en tout · écouté par ${o.k} sur ${on.length}`,
+        v: o.score, vt: NF.format(Math.round(o.score * 1000) / 10) + ' %', v2: 'en moyenne',
+        bars: g.act.map(i => ({ c: g.Q[i].color, v: o.e.v[i] / g.Q[i].total })) })), 'pct'));
 
     if (g.ctracks.length) html += block('Les titres qui vous réunissent', 'Écoutés par tout le monde, classés selon celui ou celle qui les écoute le moins.',
       rankList(g.ctracks.slice(0, 10).map(c => ({ t: c.e.name, sub: c.e.artist, v: c.min, v2: 'fois chacun, au moins', bars: g.act.map(i => ({ c: g.Q[i].color, v: c.e.v[i] })) })), 'plays'));
